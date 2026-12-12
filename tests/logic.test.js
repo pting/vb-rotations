@@ -350,10 +350,12 @@ assert(VB.countFilled(demo) === 9, "demo 6-2 has 9 assigned roles");
 var restored = VB.validateState(JSON.parse(JSON.stringify(VB.createDemoState())));
 restored.offense = "6-2";
 assert(VB.countFilled(restored) === 9, "restored 6-2 keeps 9 assigned roles");
+var restored62 = VB.getActiveLineup(restored);
+var demo62 = VB.getLineups(VB.createDemoState(), "6-2")[0];
 ["OH1", "OH2", "MB1", "MB2", "S1", "S2", "RS1", "RS2", "L"].forEach(
   function (slot) {
     assert(
-      restored.lineups["6-2"][slot] === VB.createDemoState().lineups["6-2"][slot],
+      restored62.assignments[slot] === demo62.assignments[slot],
       "restored 6-2 slot " + slot
     );
   }
@@ -593,7 +595,15 @@ var bad = VB.validateState({
   rotation: 9,
   phase: "nope",
   players: [{ id: "a", name: "A", number: "1" }],
-  lineups: { "6-2": { OH1: "a", OH2: "missing", RS2: "a", NOPE: "a" } },
+  lineups: {
+    "6-2": [
+      {
+        id: "test",
+        name: "Test",
+        assignments: { OH1: "a", OH2: "missing", RS2: "a", NOPE: "a" },
+      },
+    ],
+  },
 });
 assert(bad.rotation === 1, "invalid rotation clamped");
 assert(bad.phase === "home", "invalid phase reset");
@@ -605,9 +615,135 @@ assert(
   VB.validateState({ phase: "defense" }).phase === "service",
   "legacy defense phase maps to service"
 );
-assert(bad.lineups["6-2"].OH1 === "a", "valid lineup kept");
-assert(!bad.lineups["6-2"].OH2, "missing player removed");
-assert(!bad.lineups["6-2"].NOPE, "invalid slot removed");
-assert(bad.lineups["6-2"].RS2 === undefined, "duplicate player removed from second slot");
+var bad62 = VB.getActiveLineup(bad);
+assert(bad62.assignments.OH1 === "a", "valid lineup kept");
+assert(!bad62.assignments.OH2, "missing player removed");
+assert(!bad62.assignments.NOPE, "invalid slot removed");
+assert(
+  bad62.assignments.RS2 === undefined,
+  "duplicate player removed from second slot"
+);
+
+// Multiple named lineups per offense.
+var multi = VB.createDefaultState();
+assert(Array.isArray(multi.lineups["5-1"]), "default 5-1 lineups are a list");
+assert(Array.isArray(multi.lineups["6-2"]), "default 6-2 lineups are a list");
+assert(
+  multi.lineups["5-1"].length === 1 && multi.lineups["6-2"].length === 1,
+  "default has one lineup per offense"
+);
+assert(
+  VB.getActiveLineup(multi) === multi.lineups["5-1"][0],
+  "default active lineup is the first 5-1 lineup"
+);
+
+var twoLineups = VB.validateState({
+  offense: "5-1",
+  players: [
+    { id: "a", name: "A", number: "1" },
+    { id: "b", name: "B", number: "2" },
+  ],
+  lineups: {
+    "5-1": [
+      { id: "starters", name: "Starters", assignments: { OH1: "a", OH2: "b" } },
+      { id: "bench", name: "Bench", assignments: { OH1: "b" } },
+    ],
+    "6-2": [
+      { id: "sixtwo", name: "Six-two", assignments: { S1: "a", S2: "b" } },
+    ],
+  },
+  activeLineupIds: { "5-1": "bench", "6-2": "sixtwo" },
+});
+assert(
+  VB.getActiveLineup(twoLineups).name === "Bench",
+  "active named lineup restored"
+);
+assert(VB.countFilled(twoLineups) === 1, "count uses the active lineup");
+twoLineups.offense = "6-2";
+assert(
+  VB.getActiveLineup(twoLineups).name === "Six-two",
+  "offense switch restores that offense's active lineup"
+);
+assert(VB.countFilled(twoLineups) === 2, "count follows the offense switch");
+
+// Slot-map lineup formats are intentionally not migrated.
+var legacy = VB.validateState({
+  offense: "6-2",
+  players: [
+    { id: "a", name: "A", number: "1" },
+    { id: "b", name: "B", number: "2" },
+  ],
+  lineups: {
+    "5-1": { OH1: "a" },
+    "6-2": { OH1: "b" },
+  },
+});
+assert(
+  Array.isArray(legacy.lineups["5-1"]) && legacy.lineups["5-1"].length === 1,
+  "slot-map format gets a fresh default lineup group"
+);
+assert(
+  VB.getActiveLineup(legacy).assignments.OH1 === undefined,
+  "slot-map assignments are not migrated"
+);
+
+// Missing or invalid lineups fall back safely.
+var noLineups = VB.validateState({ lineups: { "5-1": [], "6-2": "nope" } });
+assert(
+  noLineups.lineups["5-1"].length === 1 &&
+    noLineups.lineups["6-2"].length === 1,
+  "empty lineup groups get a default"
+);
+var badActive = VB.validateState({
+  players: [{ id: "a", name: "A", number: "1" }],
+  lineups: {
+    "5-1": [{ id: "one", name: "One", assignments: { OH1: "a" } }],
+  },
+  activeLineupIds: { "5-1": "missing" },
+});
+assert(
+  VB.getActiveLineup(badActive).id === "one",
+  "invalid active lineup falls back to the first"
+);
+
+// Multiple lineups survive a persistence round trip.
+var multiRestored = VB.validateState(JSON.parse(JSON.stringify(twoLineups)));
+assert(
+  VB.getLineups(multiRestored, "5-1").length === 2,
+  "two 5-1 lineups survive persistence"
+);
+assert(
+  VB.getLineups(multiRestored, "6-2").length === 1,
+  "6-2 lineup survives persistence"
+);
+
+// Temporary assignment overrides render on the court without mutating the
+// saved lineup.
+var overrideState = VB.createDemoState();
+overrideState.offense = "5-1";
+var savedOh1 = VB.getActiveLineup(overrideState).assignments.OH1;
+var overrideCourt = VB.getCourtState(overrideState, 1, { OH1: "demo-10" });
+var overriddenOh1 = overrideCourt.entities.filter(function (entity) {
+  return entity.role === "OH1";
+})[0];
+assert(
+  overriddenOh1 && overriddenOh1.player.id === "demo-10",
+  "temporary override appears on the court"
+);
+assert(
+  VB.getActiveLineup(overrideState).assignments.OH1 === savedOh1,
+  "temporary override leaves the saved lineup unchanged"
+);
+var clearedCourt = VB.getCourtState(overrideState, 1, { OH1: "" });
+var clearedOh1 = clearedCourt.entities.filter(function (entity) {
+  return entity.role === "OH1";
+})[0];
+assert(clearedOh1 && !clearedOh1.player, "empty override clears the slot");
+assert(
+  VB.getCourtState(overrideState, 1).entities.filter(function (entity) {
+    return entity.role === "OH1";
+  })[0].player.id === savedOh1,
+  "the base court is unaffected by override calls"
+);
 
 print("logic tests passed");

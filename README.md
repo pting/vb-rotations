@@ -20,6 +20,10 @@ and no database. Roster, lineups, and settings are saved in the browser's
 ## Features
 
 - Roster with player names and jersey numbers.
+- Multiple named lineups per offense — create, duplicate, rename, delete, and
+  switch between them without losing assignments.
+- Ad-hoc substitutions — tap an on-court player to swap in a bench player, then
+  save the change to an existing or new lineup, or discard it.
 - 5-1 lineup: OH1, OH2, MB1, MB2, S1, RS1, L.
 - 6-2 lineup: OH1, OH2, MB1, MB2, S1, S2, RS1, RS2, L.
 - Six rotations with Home, Serve receive, and Service views.
@@ -119,12 +123,41 @@ Home Screen app — repeat the steps from Safari.
 - To clear saved roster/lineup data, use **Reset all data** in the app's
   "Your data" card. Saved data is stored per browser/device and is not synced.
 
+## Managing lineups
+
+Each offense keeps its own set of named lineups. Use the **Saved lineups**
+selector in the Lineup card to switch between them, and the buttons below it to:
+
+- **New** — create an empty lineup for the current offense.
+- **Duplicate** — copy the active lineup, including all assignments.
+- **Rename** — change the active lineup's name.
+- **Delete** — remove the active lineup (each offense keeps at least one).
+
+The 5-1 / 6-2 toggle switches offense groups and remembers the last lineup you
+used in each group. Rosters are shared across all lineups.
+
+## Ad-hoc substitutions
+
+Tap any on-court player circle or square, or a player chip below the board, to
+open the bench picker. Choose a bench player and the board shows the temporary
+change in every rotation and phase without modifying the saved lineup.
+
+A banner above the board lists the temporary changes. Use the × on a change to
+undo it, **Save as lineup…** to keep the changes, or **Discard** to return to the
+saved lineup. Saving lets you overwrite one of the current offense's lineups or
+create a new named lineup.
+
+Loading another lineup, switching offense, importing a backup, loading the
+example team, or resetting all data discards any temporary substitutions.
+
 ## Data and backups
 
 Everything is stored locally in the browser. Use **Export JSON** in the
 "Your data" card to download a backup before clearing browser data or moving
-to another device. **Import JSON** accepts that backup file and replaces the
-roster, lineups, and settings after a confirmation prompt.
+to another device. Every saved lineup for both offenses is included. **Import
+JSON** accepts that backup file and replaces the roster, lineups, and settings
+after a confirmation prompt. Saved lineups are stored as arrays of named
+lineups; older backups that used a single slot map per offense are not imported.
 
 The exported file looks like:
 

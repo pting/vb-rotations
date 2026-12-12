@@ -201,6 +201,28 @@
               <h2>Lineup <span class="count" id="lineupFilled">0/7</span></h2>
             </div>
           </div>
+
+          <div class="lineup-switcher">
+            <label class="lineup-select-field">
+              <span class="field-label">Saved lineups</span>
+              <select id="lineupSelect" aria-label="Select lineup"></select>
+            </label>
+            <div class="lineup-manage">
+              <button class="btn btn-quiet btn-small" type="button" data-action="new-lineup">
+                New
+              </button>
+              <button class="btn btn-quiet btn-small" type="button" data-action="duplicate-lineup">
+                Duplicate
+              </button>
+              <button class="btn btn-quiet btn-small" type="button" data-action="rename-lineup">
+                Rename
+              </button>
+              <button class="btn btn-quiet btn-small" type="button" data-action="delete-lineup">
+                Delete
+              </button>
+            </div>
+          </div>
+
           <p class="hint" id="lineupHint"></p>
           <div class="lineup-list" id="lineupList"></div>
 
@@ -305,6 +327,8 @@
           </div>
         </div>
 
+        <div class="sub-banner" id="subBanner" hidden></div>
+
         <div id="stageBody"></div>
 
         <div class="stage-footer" id="stageFooter"></div>
@@ -317,6 +341,64 @@
     </footer>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <div class="sheet" id="subSheet" hidden>
+      <div class="sheet-backdrop" data-action="close-sub"></div>
+      <div
+        class="sheet-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="subSheetTitle"
+        tabindex="-1"
+      >
+        <div class="sheet-head">
+          <div>
+            <p class="eyebrow">On-court change</p>
+            <h2 id="subSheetTitle">Substitute</h2>
+          </div>
+          <button
+            class="icon-btn"
+            type="button"
+            data-action="close-sub"
+            aria-label="Close substitution panel"
+          >
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+        <div class="sheet-body" id="subSheetBody"></div>
+      </div>
+    </div>
+
+    <div class="sheet" id="subSaveSheet" hidden>
+      <div class="sheet-backdrop" data-action="close-save-subs"></div>
+      <div
+        class="sheet-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="subSaveTitle"
+        tabindex="-1"
+      >
+        <div class="sheet-head">
+          <div>
+            <p class="eyebrow">Ad-hoc substitutions</p>
+            <h2 id="subSaveTitle">Save substitutions</h2>
+          </div>
+          <button
+            class="icon-btn"
+            type="button"
+            data-action="close-save-subs"
+            aria-label="Close save substitutions panel"
+          >
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+        <div class="sheet-body" id="subSaveBody"></div>
+      </div>
+    </div>
 
     <script src="logic.js"></script>
     <script src="app.js"></script>

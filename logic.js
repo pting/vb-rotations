@@ -545,10 +545,41 @@ var VB = (function () {
     return null;
   }
 
+  function makeLineupId() {
+    return (
+      "lineup-" +
+      Date.now().toString(36) +
+      "-" +
+      Math.random().toString(36).slice(2, 8)
+    );
+  }
+
+  function getLineups(state, offense) {
+    var groups = state.lineups || {};
+    var group = groups[offense || state.offense];
+    return Array.isArray(group) ? group : [];
+  }
+
+  function getActiveLineup(state) {
+    var group = getLineups(state);
+    var activeIds = state.activeLineupIds || {};
+    var activeId = activeIds[state.offense];
+    for (var i = 0; i < group.length; i += 1) {
+      if (group[i].id === activeId) {
+        return group[i];
+      }
+    }
+    return group[0] || null;
+  }
+
+  function activeAssignments(state) {
+    var lineup = getActiveLineup(state);
+    return lineup ? lineup.assignments : {};
+  }
+
   function slotPlayer(state, slot) {
-    var lineups = state.lineups || {};
-    var lineup = lineups[state.offense] || {};
-    return findPlayer(state, lineup[slot]);
+    var assignments = activeAssignments(state);
+    return findPlayer(state, assignments[slot]);
   }
 
   function displayRole(role) {
@@ -776,7 +807,48 @@ var VB = (function () {
     return notes;
   }
 
-  function getCourtState(state, rotationOverride) {
+  function stateWithAssignments(state, overrides) {
+    var lineup = getActiveLineup(state);
+    if (!lineup || !overrides) {
+      return state;
+    }
+    var assignments = {};
+    Object.keys(lineup.assignments).forEach(function (slot) {
+      assignments[slot] = lineup.assignments[slot];
+    });
+    Object.keys(overrides).forEach(function (slot) {
+      if (overrides[slot]) {
+        assignments[slot] = overrides[slot];
+      } else {
+        delete assignments[slot];
+      }
+    });
+
+    var next = {};
+    Object.keys(state).forEach(function (key) {
+      next[key] = state[key];
+    });
+    var groups = {};
+    Object.keys(state.lineups).forEach(function (offense) {
+      groups[offense] = state.lineups[offense].map(function (entry) {
+        if (entry.id !== lineup.id) {
+          return entry;
+        }
+        return {
+          id: entry.id,
+          name: entry.name,
+          assignments: assignments,
+        };
+      });
+    });
+    next.lineups = groups;
+    return next;
+  }
+
+  function getCourtState(state, rotationOverride, assignmentsOverride) {
+    if (assignmentsOverride) {
+      state = stateWithAssignments(state, assignmentsOverride);
+    }
     var rotation = rotationOverride || state.rotation;
     var slots = ROTATIONS[state.offense][rotation];
     var setter = getSetterInfo(state.offense, slots);
@@ -865,12 +937,27 @@ var VB = (function () {
   // ---------------------------------------------------------------------------
 
   function createDefaultState() {
+    var fiveOne = {
+      id: makeLineupId(),
+      name: "5-1 lineup",
+      assignments: {},
+    };
+    var sixTwo = {
+      id: makeLineupId(),
+      name: "6-2 lineup",
+      assignments: {},
+    };
+    var activeLineupIds = {};
+    activeLineupIds["5-1"] = fiveOne.id;
+    activeLineupIds["6-2"] = sixTwo.id;
+
     return {
       version: 1,
       teamName: "",
       offense: "5-1",
       players: [],
-      lineups: { "5-1": {}, "6-2": {} },
+      lineups: { "5-1": [fiveOne], "6-2": [sixTwo] },
+      activeLineupIds: activeLineupIds,
       rotation: 1,
       phase: "home",
       receiveOption: 1,
@@ -893,33 +980,64 @@ var VB = (function () {
       { id: "demo-10", name: "Priya", number: "9" },
     ];
 
+    var fiveOneStarters = {
+      OH1: "demo-1",
+      OH2: "demo-2",
+      MB1: "demo-3",
+      MB2: "demo-4",
+      S1: "demo-5",
+      RS1: "demo-7",
+      L: "demo-8",
+    };
+    var fiveOneAlternate = {
+      OH1: "demo-7",
+      OH2: "demo-10",
+      MB1: "demo-3",
+      MB2: "demo-4",
+      S1: "demo-6",
+      RS1: "demo-9",
+      L: "demo-8",
+    };
+    var sixTwoStarters = {
+      OH1: "demo-1",
+      OH2: "demo-2",
+      MB1: "demo-3",
+      MB2: "demo-4",
+      S1: "demo-5",
+      S2: "demo-6",
+      RS1: "demo-7",
+      RS2: "demo-9",
+      L: "demo-8",
+    };
+    var starters = {
+      id: makeLineupId(),
+      name: "Starting six",
+      assignments: fiveOneStarters,
+    };
+    var alternate = {
+      id: makeLineupId(),
+      name: "Alternate six",
+      assignments: fiveOneAlternate,
+    };
+    var twoSetter = {
+      id: makeLineupId(),
+      name: "Two-setter six",
+      assignments: sixTwoStarters,
+    };
+    var activeLineupIds = {};
+    activeLineupIds["5-1"] = starters.id;
+    activeLineupIds["6-2"] = twoSetter.id;
+
     return {
       version: 1,
       teamName: "Sample team",
       offense: "5-1",
       players: players,
       lineups: {
-        "5-1": {
-          OH1: "demo-1",
-          OH2: "demo-2",
-          MB1: "demo-3",
-          MB2: "demo-4",
-          S1: "demo-5",
-          RS1: "demo-7",
-          L: "demo-8",
-        },
-        "6-2": {
-          OH1: "demo-1",
-          OH2: "demo-2",
-          MB1: "demo-3",
-          MB2: "demo-4",
-          S1: "demo-5",
-          S2: "demo-6",
-          RS1: "demo-7",
-          RS2: "demo-9",
-          L: "demo-8",
-        },
+        "5-1": [starters, alternate],
+        "6-2": [twoSetter],
       },
+      activeLineupIds: activeLineupIds,
       rotation: 1,
       phase: "home",
       receiveOption: 1,
@@ -976,32 +1094,101 @@ var VB = (function () {
     }
     state.players = players;
 
-    state.lineups = { "5-1": {}, "6-2": {} };
-    if (isPlainObject(raw.lineups)) {
-      ["5-1", "6-2"].forEach(function (offense) {
-        var rawLineup = raw.lineups[offense];
-        if (!isPlainObject(rawLineup)) {
+    state.lineups = { "5-1": [], "6-2": [] };
+    state.activeLineupIds = {};
+
+    var rawLineups = isPlainObject(raw.lineups) ? raw.lineups : {};
+    var rawActiveIds = isPlainObject(raw.activeLineupIds)
+      ? raw.activeLineupIds
+      : {};
+    var allSlots = [];
+    var seenSlot = {};
+    ["5-1", "6-2"].forEach(function (offense) {
+      OFFENSE_META[offense].slots.forEach(function (slot) {
+        if (!seenSlot[slot]) {
+          seenSlot[slot] = true;
+          allSlots.push(slot);
+        }
+      });
+    });
+
+    ["5-1", "6-2"].forEach(function (offense) {
+      var source = rawLineups[offense];
+      // Saved lineups are always arrays of { id, name, assignments }. Older
+      // slot-map formats are intentionally unsupported.
+      var entries = Array.isArray(source) ? source : [];
+
+      var seenIds = {};
+      entries.forEach(function (entry, index) {
+        if (!isPlainObject(entry)) {
           return;
         }
+        var id =
+          typeof entry.id === "string" && entry.id ? entry.id : makeLineupId();
+        if (seenIds[id]) {
+          id = makeLineupId();
+        }
+        seenIds[id] = true;
+
+        var name =
+          typeof entry.name === "string" ? entry.name.trim().slice(0, 32) : "";
+        if (!name) {
+          name =
+            offense +
+            " lineup" +
+            (entries.length > 1 ? " " + (index + 1) : "");
+        }
+
+        var rawAssignments = isPlainObject(entry.assignments)
+          ? entry.assignments
+          : {};
+        var assignments = {};
         var used = {};
-        OFFENSE_META[offense].slots.forEach(function (slot) {
-          var id = rawLineup[slot];
+        allSlots.forEach(function (slot) {
+          var id = rawAssignments[slot];
           if (typeof id === "string" && validPlayerIds[id] && !used[id]) {
-            state.lineups[offense][slot] = id;
+            assignments[slot] = id;
             used[id] = true;
           }
         });
+
+        state.lineups[offense].push({
+          id: id,
+          name: name,
+          assignments: assignments,
+        });
       });
-    }
+
+      if (!state.lineups[offense].length) {
+        state.lineups[offense].push({
+          id: makeLineupId(),
+          name: offense + " lineup",
+          assignments: {},
+        });
+      }
+
+      var wanted = rawActiveIds[offense];
+      var activeId = null;
+      for (var i = 0; i < state.lineups[offense].length; i += 1) {
+        if (state.lineups[offense][i].id === wanted) {
+          activeId = wanted;
+          break;
+        }
+      }
+      if (!activeId) {
+        activeId = state.lineups[offense][0].id;
+      }
+      state.activeLineupIds[offense] = activeId;
+    });
 
     return state;
   }
 
   function countFilled(state) {
-    var lineup = state.lineups[state.offense] || {};
+    var assignments = activeAssignments(state);
     var count = 0;
     OFFENSE_META[state.offense].slots.forEach(function (slot) {
-      if (lineup[slot]) {
+      if (assignments[slot]) {
         count += 1;
       }
     });
@@ -1028,6 +1215,9 @@ var VB = (function () {
     getOHInfo: getOHInfo,
     getCourtState: getCourtState,
     getPrimaryAction: getPrimaryAction,
+    getLineups: getLineups,
+    getActiveLineup: getActiveLineup,
+    activeAssignments: activeAssignments,
     createDefaultState: createDefaultState,
     createDemoState: createDemoState,
     validateState: validateState,

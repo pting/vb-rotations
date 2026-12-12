@@ -9,6 +9,12 @@
   var svgSeq = 0;
   var navOpen = false;
   var navQuery = window.matchMedia("(min-width: 901px)");
+  // Ad-hoc substitutions live only in this session. They override the active
+  // lineup on the board but never touch the saved assignments.
+  var substitutions = {};
+  var subSlot = null;
+  var sheetReturnFocus = null;
+  var saveReturnFocus = null;
 
   // ---------------------------------------------------------------------------
   // Utilities
@@ -72,11 +78,476 @@
     return a.name.localeCompare(b.name);
   }
 
+  function lineupGroup() {
+    return VB.getLineups(state, state.offense);
+  }
+
+  function activeLineup() {
+    return VB.getActiveLineup(state);
+  }
+
   function currentLineup() {
-    if (!state.lineups[state.offense]) {
-      state.lineups[state.offense] = {};
+    var lineup = activeLineup();
+    return lineup ? lineup.assignments : {};
+  }
+
+  function hasSubstitutions() {
+    return Object.keys(substitutions).length > 0;
+  }
+
+  function clearSubstitutions() {
+    substitutions = {};
+  }
+
+  function entitySlot(entity) {
+    return entity.isLibero ? "L" : entity.role;
+  }
+
+  function markSubstitutions(court) {
+    if (!hasSubstitutions()) {
+      return court;
     }
-    return state.lineups[state.offense];
+    court.entities.forEach(function (entity) {
+      if (substitutions[entitySlot(entity)]) {
+        entity.isSubstitute = true;
+      }
+    });
+    return court;
+  }
+
+  function displayCourt(rotation) {
+    return markSubstitutions(
+      VB.getCourtState(
+        state,
+        rotation,
+        hasSubstitutions() ? substitutions : null
+      )
+    );
+  }
+
+  function benchPlayers() {
+    var lineup = currentLineup();
+    var used = {};
+    Object.keys(lineup).forEach(function (slot) {
+      used[lineup[slot]] = true;
+    });
+    return state.players
+      .slice()
+      .sort(sortPlayers)
+      .filter(function (player) {
+        return !used[player.id];
+      });
+  }
+
+  function syncSheetClass() {
+    var sub = $("#subSheet");
+    var save = $("#subSaveSheet");
+    var open = Boolean((sub && !sub.hidden) || (save && !save.hidden));
+    document.body.classList.toggle("sheet-open", open);
+  }
+
+  function renderSubBanner() {
+    var container = $("#subBanner");
+    if (!container) {
+      return;
+    }
+    if (!hasSubstitutions()) {
+      container.hidden = true;
+      container.innerHTML = "";
+      return;
+    }
+
+    var order = VB.OFFENSE_META[state.offense].slots;
+    var slots = Object.keys(substitutions).sort(function (a, b) {
+      var ai = order.indexOf(a);
+      var bi = order.indexOf(b);
+      return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+    });
+    var chips = slots
+      .map(function (slot) {
+        var player = playerById(substitutions[slot]);
+        return (
+          '<span class="sub-chip" style="--role-color:' +
+          roleColor(slot) +
+          '">' +
+          '<span class="sub-chip-role">' +
+          esc(slot) +
+          "</span>" +
+          '<span class="sub-chip-name">' +
+          (player
+            ? "#" + esc(player.number) + " " + esc(player.name)
+            : "Unassigned") +
+          "</span>" +
+          '<button class="sub-chip-undo" type="button" data-action="undo-sub" data-slot="' +
+          esc(slot) +
+          '" aria-label="Undo ' +
+          esc(roleName(slot)) +
+          ' substitution" title="Undo this substitution">×</button>' +
+          "</span>"
+        );
+      })
+      .join("");
+
+    container.hidden = false;
+    container.innerHTML =
+      '<div class="sub-banner-main">' +
+      '<div class="sub-banner-copy">' +
+      "<strong>Ad-hoc substitutions</strong>" +
+      "<span>" +
+      slots.length +
+      " temporary change" +
+      (slots.length === 1 ? "" : "s") +
+      " · saved lineup unchanged</span>" +
+      "</div>" +
+      '<div class="sub-banner-changes">' +
+      chips +
+      "</div>" +
+      "</div>" +
+      '<div class="sub-banner-actions">' +
+      '<button class="btn btn-dark btn-small" type="button" data-action="open-save-subs">Save as lineup…</button>' +
+      '<button class="btn btn-quiet btn-small" type="button" data-action="discard-subs">Discard</button>' +
+      "</div>";
+  }
+
+  function renderSubSheet() {
+    var sheet = $("#subSheet");
+    var body = $("#subSheetBody");
+    var title = $("#subSheetTitle");
+    if (!sheet || !body) {
+      return;
+    }
+    if (!subSlot) {
+      sheet.hidden = true;
+      syncSheetClass();
+      return;
+    }
+
+    var slot = subSlot;
+    var lineup = currentLineup();
+    var starterId = lineup[slot] || "";
+    var replacementId = substitutions[slot] || "";
+    var shownId = replacementId || starterId;
+    var shown = playerById(shownId);
+    var starter = playerById(starterId);
+    var bench = benchPlayers();
+    var status = replacementId
+      ? "Temporary substitute · saved starter is " +
+        (starter ? "#" + starter.number + " " + starter.name : "unassigned")
+      : starterId
+        ? "From the saved lineup"
+        : "Unassigned in the saved lineup";
+
+    if (title) {
+      title.textContent = "Substitute " + slot + " · " + roleName(slot);
+    }
+
+    var restore = replacementId
+      ? '<button class="btn btn-quiet sub-restore" type="button" data-action="restore-sub" data-slot="' +
+        esc(slot) +
+        '">' +
+        (starter
+          ? "Restore #" + esc(starter.number) + " " + esc(starter.name)
+          : "Clear this slot") +
+        "</button>"
+      : "";
+
+    body.innerHTML =
+      '<div class="sub-current" style="--role-color:' +
+      roleColor(slot) +
+      '">' +
+      '<span class="jersey">' +
+      esc(shown ? formatNumber(shown.number) : "—") +
+      "</span>" +
+      '<div class="sub-current-copy">' +
+      "<strong>" +
+      esc(shown ? shown.name : "Unassigned") +
+      "</strong>" +
+      "<span>" +
+      esc(status) +
+      "</span>" +
+      "</div>" +
+      "</div>" +
+      '<p class="sheet-note">Choose a bench player. This changes the board only — the saved lineup stays the same.</p>' +
+      '<div class="sub-bench-head"><span>Bench</span><span class="count">' +
+      bench.length +
+      "</span></div>" +
+      (bench.length
+        ? '<div class="sub-bench-list">' +
+          bench
+            .map(function (player) {
+              return (
+                '<button class="sub-player" type="button" data-action="apply-sub" data-player="' +
+                esc(player.id) +
+                '">' +
+                '<span class="jersey" style="--role-color:#334155">' +
+                esc(formatNumber(player.number)) +
+                "</span>" +
+                '<span class="sub-player-copy"><strong>' +
+                esc(player.name) +
+                "</strong><span>Bench</span></span>" +
+                '<span class="sub-player-go" aria-hidden="true">→</span>' +
+                "</button>"
+              );
+            })
+            .join("") +
+          "</div>"
+        : '<p class="sub-empty">No bench players available. Everyone else is already in this lineup.</p>') +
+      restore;
+
+    sheet.hidden = false;
+    syncSheetClass();
+  }
+
+  function openSub(slot, trigger) {
+    if (!slot) {
+      return;
+    }
+    subSlot = slot;
+    sheetReturnFocus = trigger || document.activeElement;
+    renderSubSheet();
+    var sheet = $("#subSheet");
+    if (!sheet || sheet.hidden) {
+      return;
+    }
+    var panel = sheet.querySelector(".sheet-panel");
+    if (panel) {
+      panel.focus();
+    }
+  }
+
+  function closeSub() {
+    subSlot = null;
+    var sheet = $("#subSheet");
+    if (sheet) {
+      sheet.hidden = true;
+    }
+    syncSheetClass();
+    if (sheetReturnFocus && sheetReturnFocus.isConnected) {
+      sheetReturnFocus.focus();
+    }
+    sheetReturnFocus = null;
+  }
+
+  function applySub(playerId) {
+    if (!subSlot) {
+      return;
+    }
+    var slot = subSlot;
+    var player = playerById(playerId);
+    if (!player) {
+      return;
+    }
+    var lineup = currentLineup();
+    if (lineup[slot] === playerId) {
+      delete substitutions[slot];
+    } else {
+      Object.keys(substitutions).forEach(function (other) {
+        if (other !== slot && substitutions[other] === playerId) {
+          delete substitutions[other];
+        }
+      });
+      substitutions[slot] = playerId;
+    }
+    closeSub();
+    renderStage();
+    animateStage();
+    showToast(
+      "Temporary sub: " + slot + " → #" + player.number + " " + player.name + "."
+    );
+  }
+
+  function undoSub(slot) {
+    if (!slot || !substitutions[slot]) {
+      return;
+    }
+    delete substitutions[slot];
+    renderStage();
+    animateStage();
+    showToast("Substitution removed.");
+  }
+
+  function discardSubstitutions() {
+    if (!hasSubstitutions()) {
+      return;
+    }
+    substitutions = {};
+    closeSaveSubs();
+    closeSub();
+    renderStage();
+    animateStage();
+    showToast("Ad-hoc substitutions discarded.");
+  }
+
+  function mergedAssignments(base) {
+    var merged = {};
+    Object.keys(base || {}).forEach(function (slot) {
+      merged[slot] = base[slot];
+    });
+    Object.keys(substitutions).forEach(function (slot) {
+      var incoming = substitutions[slot];
+      if (!incoming) {
+        delete merged[slot];
+        return;
+      }
+      var outgoing = merged[slot];
+      var existingSlot = null;
+      Object.keys(merged).forEach(function (other) {
+        if (other !== slot && merged[other] === incoming) {
+          existingSlot = other;
+        }
+      });
+      merged[slot] = incoming;
+      if (existingSlot) {
+        // The incoming player already held another slot in the target lineup.
+        // Swap the two players instead of creating a duplicate assignment.
+        if (outgoing && outgoing !== incoming) {
+          merged[existingSlot] = outgoing;
+        } else {
+          delete merged[existingSlot];
+        }
+      }
+    });
+    return merged;
+  }
+
+  function renderSaveSubs() {
+    var body = $("#subSaveBody");
+    if (!body) {
+      return;
+    }
+    var group = lineupGroup();
+    var active = activeLineup();
+    var options = group
+      .map(function (lineup) {
+        return (
+          '<option value="' +
+          esc(lineup.id) +
+          '"' +
+          (active && active.id === lineup.id ? " selected" : "") +
+          ">" +
+          esc(lineup.name) +
+          "</option>"
+        );
+      })
+      .join("");
+
+    body.innerHTML =
+      '<p class="sheet-note">Keep these temporary changes by updating a saved lineup or creating a new one.</p>' +
+      '<div class="save-block">' +
+      '<label class="field-label" for="subSaveLineup">Update an existing lineup</label>' +
+      '<div class="save-row">' +
+      '<select id="subSaveLineup">' +
+      options +
+      "</select>" +
+      '<button class="btn btn-dark" type="button" data-action="save-subs-existing">Save</button>' +
+      "</div>" +
+      '<p class="hint">Overwrites that lineup’s assignments with the current board.</p>' +
+      "</div>" +
+      '<div class="save-divider"><span>or</span></div>' +
+      '<div class="save-block">' +
+      '<label class="field-label" for="subSaveName">Save as a new lineup</label>' +
+      '<div class="save-row">' +
+      '<input id="subSaveName" type="text" maxlength="32" placeholder="' +
+      esc(nextNewLineupName()) +
+      '" autocomplete="off" />' +
+      '<button class="btn btn-dark" type="button" data-action="save-subs-new">Create</button>' +
+      "</div>" +
+      "</div>" +
+      '<p class="sheet-error" id="subSaveError" role="alert"></p>' +
+      '<button class="btn btn-quiet" type="button" data-action="discard-subs">Discard substitutions</button>';
+  }
+
+  function openSaveSubs(trigger) {
+    if (!hasSubstitutions()) {
+      return;
+    }
+    saveReturnFocus = trigger || document.activeElement;
+    renderSaveSubs();
+    var sheet = $("#subSaveSheet");
+    if (!sheet) {
+      return;
+    }
+    sheet.hidden = false;
+    syncSheetClass();
+    var panel = sheet.querySelector(".sheet-panel");
+    if (panel) {
+      panel.focus();
+    }
+  }
+
+  function closeSaveSubs() {
+    var sheet = $("#subSaveSheet");
+    if (sheet) {
+      sheet.hidden = true;
+    }
+    syncSheetClass();
+    if (saveReturnFocus && saveReturnFocus.isConnected) {
+      saveReturnFocus.focus();
+    }
+    saveReturnFocus = null;
+  }
+
+  function acceptSubstitutions(lineup, message) {
+    substitutions = {};
+    state.activeLineupIds[state.offense] = lineup.id;
+    save();
+    closeSaveSubs();
+    renderAll();
+    animateStage();
+    showToast(message);
+  }
+
+  function saveSubsExisting() {
+    var select = $("#subSaveLineup");
+    if (!select) {
+      return;
+    }
+    var group = lineupGroup();
+    var target = null;
+    group.forEach(function (lineup) {
+      if (lineup.id === select.value) {
+        target = lineup;
+      }
+    });
+    if (!target) {
+      return;
+    }
+    target.assignments = mergedAssignments(target.assignments);
+    acceptSubstitutions(target, 'Saved substitutions to "' + target.name + '".');
+  }
+
+  function saveSubsNew() {
+    var input = $("#subSaveName");
+    var error = $("#subSaveError");
+    if (!input) {
+      return;
+    }
+    var name = String(input.value || "").trim().slice(0, 32);
+    if (!name) {
+      if (error) {
+        error.textContent = "Enter a name for the new lineup.";
+      }
+      input.focus();
+      return;
+    }
+    if (lineupNameTaken(name)) {
+      if (error) {
+        error.textContent =
+          'A lineup named "' + name + '" already exists for this offense.';
+      }
+      input.focus();
+      return;
+    }
+    var lineup = {
+      id: makeId(),
+      name: name,
+      assignments: mergedAssignments(currentLineup()),
+    };
+    lineupGroup().push(lineup);
+    acceptSubstitutions(
+      lineup,
+      'Created "' + name + '" with the substitutions.'
+    );
   }
 
   function slotForPlayer(playerId) {
@@ -390,6 +861,34 @@
       return;
     }
 
+    var group = lineupGroup();
+    var active = activeLineup();
+    var selector = $("#lineupSelect");
+    if (selector && active) {
+      selector.innerHTML = group
+        .map(function (savedLineup) {
+          return (
+            '<option value="' +
+            esc(savedLineup.id) +
+            '">' +
+            esc(savedLineup.name) +
+            "</option>"
+          );
+        })
+        .join("");
+      selector.value = active.id;
+    }
+
+    var deleteButton = $("[data-action='delete-lineup']");
+    if (deleteButton) {
+      var locked = group.length <= 1;
+      deleteButton.disabled = locked;
+      deleteButton.setAttribute("aria-disabled", locked ? "true" : "false");
+      deleteButton.title = locked
+        ? "Each offense needs at least one lineup"
+        : "Delete this lineup";
+    }
+
     var slots = VB.OFFENSE_META[state.offense].slots;
     var lineup = currentLineup();
     var count = VB.countFilled(state);
@@ -490,7 +989,7 @@
   // ---------------------------------------------------------------------------
 
   function renderStage() {
-    var court = VB.getCourtState(state);
+    var court = displayCourt(state.rotation);
     var title = $("#stageTitle");
     var subtitle = $("#stageSubtitle");
     var eyebrow = $("#stageEyebrow");
@@ -614,6 +1113,7 @@
         state.view === "grid" ? renderGridFooter() : renderBoardFooter(court);
     }
 
+    renderSubBanner();
     renderPrintHeader();
   }
 
@@ -677,7 +1177,7 @@
   function renderGrid() {
     var cards = [1, 2, 3, 4, 5, 6]
       .map(function (rotation) {
-        var court = VB.getCourtState(state, rotation);
+        var court = displayCourt(rotation);
         var active = rotation === state.rotation;
         var miniInfo;
         if (state.phase === "service") {
@@ -762,14 +1262,23 @@
         var player = entity.player;
         var colorRole = entity.isLibero ? entity.displayRole : entity.role;
         var color = roleColor(colorRole);
+        var slot = entitySlot(entity);
+        var substituted = Boolean(substitutions[slot]);
         var title =
+          "Substitute " +
+          slot +
+          " — " +
           roleName(colorRole) +
           (player ? " · " + player.name + " #" + player.number : " · unassigned");
         if (entity.isLibero) {
           title += " · in for " + entity.subFor;
         }
         return (
-          '<span class="player-chip" style="--role-color:' +
+          '<button class="player-chip' +
+          (substituted ? " is-sub" : "") +
+          '" type="button" data-action="substitute" data-slot="' +
+          esc(slot) +
+          '" style="--role-color:' +
           color +
           '" title="' +
           esc(title) +
@@ -787,8 +1296,9 @@
           (entity.isLibero
             ? '<span class="chip-sub">for ' + esc(entity.subFor) + "</span>"
             : "") +
+          (substituted ? '<span class="chip-tag">Sub</span>' : "") +
           (entity.isServer ? '<span class="chip-tag">Serving</span>' : "") +
-          "</span>"
+          "</button>"
         );
       })
       .join("");
@@ -871,13 +1381,16 @@
       month: "short",
       day: "numeric",
     });
+    var lineup = activeLineup();
     header.innerHTML =
       '<div class="print-title">' +
       esc(state.teamName || "Volleyball rotation board") +
       "</div>" +
       '<div class="print-meta">' +
       esc(state.offense) +
-      " offense · " +
+      " offense" +
+      (lineup ? " · " + esc(lineup.name) : "") +
+      " · " +
       esc(VB.PHASE_META[state.phase].label) +
       (state.phase === "receive"
         ? " · Option " + (state.receiveOption === 2 ? 2 : 1)
@@ -1115,6 +1628,7 @@
       compact ? 40 : 34,
       roleText.length * (compact ? 8 : 6.6) + (compact ? 16 : 12)
     );
+    var slot = entity.isLibero ? "L" : entity.role;
 
     var title =
       roleName(colorRole) +
@@ -1122,9 +1636,22 @@
     if (entity.isLibero) {
       title += " (in for " + entity.subFor + ")";
     }
+    if (entity.isSubstitute) {
+      title += " — ad-hoc substitute";
+    }
     if (entity.isServer) {
       title += " — serving";
     }
+
+    var interactiveAttrs = compact
+      ? ""
+      : ' data-action="substitute" data-slot="' +
+        esc(slot) +
+        '" role="button" tabindex="0" aria-label="Substitute ' +
+        esc(slot) +
+        ": " +
+        esc(title) +
+        '"';
 
     // Front-row players are squares; back-row players stay circles. The
     // distinction follows the rotational zone, not the current court depth.
@@ -1205,6 +1732,12 @@
         '" fill="none" stroke="#f59e0b" stroke-width="3" stroke-dasharray="2 4" />'
       : "";
 
+    var subRing = entity.isSubstitute
+      ? '<circle r="' +
+        (tokenR + 9) +
+        '" fill="none" stroke="#0f766e" stroke-width="2.5" stroke-dasharray="4 4" />'
+      : "";
+
     var numberText =
       '<text class="token-number" y="0" dy=".36em" text-anchor="middle" font-size="' +
       numberSize +
@@ -1253,7 +1786,11 @@
       '<g class="token' +
       (entity.isLibero ? " is-libero" : "") +
       (player ? "" : " is-empty") +
-      '" transform="translate(' +
+      (entity.isSubstitute ? " is-substitute" : "") +
+      (compact ? "" : " is-clickable") +
+      '"' +
+      interactiveAttrs +
+      ' transform="translate(' +
       courtX(entity.x).toFixed(1) +
       "," +
       courtY(entity.y).toFixed(1) +
@@ -1261,6 +1798,7 @@
       "<title>" +
       esc(title) +
       "</title>" +
+      subRing +
       serverRing +
       tokenBody +
       numberText +
@@ -1378,16 +1916,155 @@
   }
 
   function clearLineup() {
-    if (!window.confirm("Clear the " + state.offense + " lineup?")) {
+    var lineup = activeLineup();
+    if (!lineup) {
       return;
     }
-    state.lineups[state.offense] = {};
+    if (!window.confirm('Clear the lineup "' + lineup.name + '"?')) {
+      return;
+    }
+    lineup.assignments = {};
     save();
-    renderLineup();
-    renderRoster();
-    renderStage();
-    renderPrintHeader();
-    showToast("Lineup cleared.");
+    renderAll();
+    showToast('"' + lineup.name + '" cleared.');
+  }
+
+  function lineupNameTaken(name, excludeId) {
+    var group = lineupGroup();
+    var lower = name.toLowerCase();
+    for (var i = 0; i < group.length; i += 1) {
+      if (group[i].id !== excludeId && group[i].name.toLowerCase() === lower) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function promptLineupName(defaultName, excludeId) {
+    var input = window.prompt("Name this lineup:", defaultName);
+    if (input === null) {
+      return null;
+    }
+    var name = String(input).trim().slice(0, 32);
+    if (!name) {
+      window.alert("Enter a lineup name.");
+      return null;
+    }
+    if (lineupNameTaken(name, excludeId)) {
+      window.alert(
+        'A lineup named "' + name + '" already exists for this offense.'
+      );
+      return null;
+    }
+    return name;
+  }
+
+  function nextNewLineupName() {
+    var name = "New lineup";
+    var n = 2;
+    while (lineupNameTaken(name)) {
+      name = "New lineup " + n;
+      n += 1;
+    }
+    return name;
+  }
+
+  function selectLineup(id) {
+    var group = lineupGroup();
+    for (var i = 0; i < group.length; i += 1) {
+      if (group[i].id === id) {
+        state.activeLineupIds[state.offense] = id;
+        clearSubstitutions();
+        save();
+        renderAll();
+        animateStage();
+        showToast('Showing "' + group[i].name + '".');
+        return;
+      }
+    }
+  }
+
+  function createLineup() {
+    var name = promptLineupName(nextNewLineupName());
+    if (!name) {
+      return;
+    }
+    var lineup = {
+      id: makeId(),
+      name: name,
+      assignments: {},
+    };
+    lineupGroup().push(lineup);
+    state.activeLineupIds[state.offense] = lineup.id;
+    clearSubstitutions();
+    save();
+    renderAll();
+    animateStage();
+    showToast('Created "' + name + '".');
+  }
+
+  function duplicateLineup() {
+    var active = activeLineup();
+    if (!active) {
+      return;
+    }
+    var name = promptLineupName(active.name + " copy");
+    if (!name) {
+      return;
+    }
+    var copy = {
+      id: makeId(),
+      name: name,
+      assignments: JSON.parse(JSON.stringify(active.assignments)),
+    };
+    var group = lineupGroup();
+    var index = group.indexOf(active);
+    group.splice(index + 1, 0, copy);
+    state.activeLineupIds[state.offense] = copy.id;
+    clearSubstitutions();
+    save();
+    renderAll();
+    animateStage();
+    showToast('Duplicated "' + active.name + '".');
+  }
+
+  function renameLineup() {
+    var active = activeLineup();
+    if (!active) {
+      return;
+    }
+    var name = promptLineupName(active.name, active.id);
+    if (!name || name === active.name) {
+      return;
+    }
+    active.name = name;
+    save();
+    renderAll();
+    showToast("Lineup renamed.");
+  }
+
+  function deleteLineup() {
+    var active = activeLineup();
+    if (!active) {
+      return;
+    }
+    var group = lineupGroup();
+    if (group.length <= 1) {
+      window.alert("Each offense needs at least one lineup.");
+      return;
+    }
+    if (!window.confirm('Delete the lineup "' + active.name + '"?')) {
+      return;
+    }
+    var index = group.indexOf(active);
+    group.splice(index, 1);
+    var next = group[Math.min(index, group.length - 1)];
+    state.activeLineupIds[state.offense] = next.id;
+    clearSubstitutions();
+    save();
+    renderAll();
+    animateStage();
+    showToast('Deleted "' + active.name + '".');
   }
 
   function loadDemo() {
@@ -1402,6 +2079,7 @@
     state = VB.createDemoState();
     editingPlayerId = null;
     showRosterError("");
+    clearSubstitutions();
     save();
     renderAll();
     showToast("Example team loaded.");
@@ -1423,6 +2101,7 @@
     state = VB.createDefaultState();
     editingPlayerId = null;
     showRosterError("");
+    clearSubstitutions();
     save();
     renderAll();
     showToast("All data reset.");
@@ -1520,14 +2199,30 @@
           return;
         }
 
+        var lineupsAreArrays = ["5-1", "6-2"].every(function (offense) {
+          return Array.isArray(candidate.lineups[offense]);
+        });
+        if (!lineupsAreArrays) {
+          window.alert(
+            "That backup uses an older lineup format. Export a new backup from this version and try again."
+          );
+          return;
+        }
+
         var imported = VB.validateState(candidate);
+        var lineupCount =
+          imported.lineups["5-1"].length + imported.lineups["6-2"].length;
         if (
           !window.confirm(
             "Import " +
               imported.players.length +
               " player" +
               (imported.players.length === 1 ? "" : "s") +
-              " and both lineups? This replaces the data saved in this browser."
+              " and " +
+              lineupCount +
+              " lineup" +
+              (lineupCount === 1 ? "" : "s") +
+              "? This replaces the data saved in this browser."
           )
         ) {
           return;
@@ -1536,6 +2231,7 @@
         state = imported;
         editingPlayerId = null;
         showRosterError("");
+        clearSubstitutions();
         save();
         renderAll();
         showToast("Backup imported.");
@@ -1656,16 +2352,22 @@
       return p.id !== id;
     });
     ["5-1", "6-2"].forEach(function (offense) {
-      var lineup = state.lineups[offense] || {};
-      Object.keys(lineup).forEach(function (slot) {
-        if (lineup[slot] === id) {
-          delete lineup[slot];
-        }
+      VB.getLineups(state, offense).forEach(function (lineup) {
+        Object.keys(lineup.assignments).forEach(function (slot) {
+          if (lineup.assignments[slot] === id) {
+            delete lineup.assignments[slot];
+          }
+        });
       });
     });
     if (editingPlayerId === id) {
       editingPlayerId = null;
     }
+    Object.keys(substitutions).forEach(function (slot) {
+      if (substitutions[slot] === id) {
+        delete substitutions[slot];
+      }
+    });
     save();
     renderAll();
     showToast("Player removed.");
@@ -1743,6 +2445,7 @@
       if (action === "set-offense") {
         state.offense = trigger.dataset.offense === "6-2" ? "6-2" : "5-1";
         showRosterError("");
+        clearSubstitutions();
         save();
         renderTeam();
         renderLineup();
@@ -1777,6 +2480,64 @@
         clearLineup();
         return;
       }
+      if (action === "new-lineup") {
+        createLineup();
+        return;
+      }
+      if (action === "duplicate-lineup") {
+        duplicateLineup();
+        return;
+      }
+      if (action === "rename-lineup") {
+        renameLineup();
+        return;
+      }
+      if (action === "delete-lineup") {
+        deleteLineup();
+        return;
+      }
+      if (action === "substitute") {
+        openSub(trigger.dataset.slot, trigger);
+        return;
+      }
+      if (action === "close-sub") {
+        closeSub();
+        return;
+      }
+      if (action === "apply-sub") {
+        applySub(trigger.dataset.player);
+        return;
+      }
+      if (action === "restore-sub") {
+        var restoreSlot = trigger.dataset.slot;
+        closeSub();
+        undoSub(restoreSlot);
+        return;
+      }
+      if (action === "undo-sub") {
+        undoSub(trigger.dataset.slot);
+        return;
+      }
+      if (action === "discard-subs") {
+        discardSubstitutions();
+        return;
+      }
+      if (action === "open-save-subs") {
+        openSaveSubs(trigger);
+        return;
+      }
+      if (action === "close-save-subs") {
+        closeSaveSubs();
+        return;
+      }
+      if (action === "save-subs-existing") {
+        saveSubsExisting();
+        return;
+      }
+      if (action === "save-subs-new") {
+        saveSubsNew();
+        return;
+      }
       if (action === "demo") {
         loadDemo();
         return;
@@ -1799,6 +2560,10 @@
 
     document.addEventListener("change", function (event) {
       var target = event.target;
+      if (target.id === "lineupSelect") {
+        selectLineup(target.value);
+        return;
+      }
       if (target.id === "importFile") {
         var file = target.files && target.files[0];
         target.value = "";
@@ -1864,10 +2629,33 @@
     });
 
     document.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && navOpen) {
-        closeNav();
+      if (event.key === "Escape") {
+        var saveSheet = $("#subSaveSheet");
+        if (saveSheet && !saveSheet.hidden) {
+          closeSaveSubs();
+          return;
+        }
+        var subSheet = $("#subSheet");
+        if (subSheet && !subSheet.hidden) {
+          closeSub();
+          return;
+        }
+        if (navOpen) {
+          closeNav();
+          return;
+        }
+      }
+
+      var tokenTrigger =
+        typeof event.target.closest === "function"
+          ? event.target.closest("[data-action='substitute']")
+          : null;
+      if (tokenTrigger && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        openSub(tokenTrigger.dataset.slot, tokenTrigger);
         return;
       }
+
       var tag = (event.target.tagName || "").toLowerCase();
       if (
         tag === "input" ||

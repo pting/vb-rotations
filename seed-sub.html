@@ -1,0 +1,108 @@
+<!doctype html><meta charset="utf-8"><title>seed</title>
+<style>
+  html,body{margin:0;background:#ddd}
+  iframe{display:block;width:1100px;height:1500px;border:0}
+  #diag{position:fixed;left:8px;top:8px;z-index:99;background:#000;color:#0f0;font:15px/1.35 monospace;padding:7px;white-space:pre}
+</style>
+<iframe id="app" src="./?demo=1&view=board"></iframe>
+<script>
+  var step = new URLSearchParams(location.search).get("step");
+  var frame = document.getElementById("app");
+  frame.addEventListener("load", function () {
+    var d = frame.contentDocument;
+    var w = frame.contentWindow;
+    var errors = [];
+    w.addEventListener("error", function (event) { errors.push(event.message); });
+    var style = d.createElement("style");
+    style.textContent = ".stage-enter{animation:none!important}";
+    d.head.appendChild(style);
+    function openSub(slot) {
+      var trigger = d.querySelector('[data-action="substitute"][data-slot="' + slot + '"]');
+      if (!trigger) { diag("missing trigger " + slot); return; }
+      trigger.dispatchEvent(new frame.contentWindow.MouseEvent("click", { bubbles: true }));
+    }
+    function firstBench() {
+      var player = d.querySelector(".sub-player");
+      if (!player) { diag("missing bench"); return; }
+      player.dispatchEvent(new frame.contentWindow.MouseEvent("click", { bubbles: true }));
+    }
+    function openSave() {
+      d.querySelector('[data-action="open-save-subs"]').dispatchEvent(new frame.contentWindow.MouseEvent("click", { bubbles: true }));
+    }
+    function diag(text) {
+      var box = document.createElement("div");
+      box.id = "diag";
+      box.textContent = text + (errors.length ? "\nerrors=" + errors.join(" | ") : "\nno errors");
+      document.body.appendChild(box);
+    }
+    try {
+      if (step === "sheet") {
+        openSub("OH1");
+      } else if (step === "banner") {
+        openSub("OH1");
+        firstBench();
+      } else if (step === "save") {
+        openSub("OH1");
+        firstBench();
+        openSave();
+      } else if (step === "saved") {
+        openSub("OH1");
+        firstBench();
+        openSave();
+        d.querySelector("#subSaveName").value = "Sub test";
+        d.querySelector('[data-action="save-subs-new"]').dispatchEvent(new frame.contentWindow.MouseEvent("click", { bubbles: true }));
+        var names = [].map.call(d.querySelectorAll("#lineupSelect option"), function (o) { return o.textContent; });
+        diag("lineups=" + names.join(" | ") +
+          "\nactive=" + d.querySelector("#lineupSelect").selectedOptions[0].textContent +
+          "\nbannerHidden=" + d.querySelector("#subBanner").hidden +
+          "\nsaveHidden=" + d.querySelector("#subSaveSheet").hidden);
+      } else if (step === "discard-load") {
+        openSub("OH1");
+        firstBench();
+        var selector = d.querySelector("#lineupSelect");
+        selector.value = selector.options[selector.options.length - 1].value;
+        selector.dispatchEvent(new frame.contentWindow.Event("change", { bubbles: true }));
+        diag("active=" + d.querySelector("#lineupSelect").selectedOptions[0].textContent +
+          "\nbannerHidden=" + d.querySelector("#subBanner").hidden);
+      } else if (step === "undo-sub") {
+        openSub("OH1");
+        firstBench();
+        d.querySelector(".sub-chip-undo").dispatchEvent(new frame.contentWindow.MouseEvent("click", { bubbles: true }));
+        diag("bannerHidden=" + d.querySelector("#subBanner").hidden +
+          "\nOH1=" + d.querySelector("#slot-OH1").selectedOptions[0].textContent);
+      } else if (step === "six-two") {
+        d.querySelector('[data-action="set-offense"][data-offense="6-2"]').dispatchEvent(new frame.contentWindow.MouseEvent("click", { bubbles: true }));
+        openSub("OH1");
+        firstBench();
+        openSave();
+        d.querySelector("#subSaveName").value = "6-2 sub";
+        d.querySelector('[data-action="save-subs-new"]').dispatchEvent(new frame.contentWindow.MouseEvent("click", { bubbles: true }));
+        var assigns = [].map.call(d.querySelectorAll("#lineupList select"), function (s) {
+          return s.dataset.slot + "=" + s.value;
+        });
+        var vals = [].map.call(d.querySelectorAll("#lineupList select"), function (s) { return s.value; }).filter(Boolean);
+        var unique = {};
+        vals.forEach(function (v) { unique[v] = true; });
+        diag("active=" + d.querySelector("#lineupSelect").selectedOptions[0].textContent +
+          "\nassign=" + assigns.join(" | ") +
+          "\nunique=" + Object.keys(unique).length + " of " + vals.length +
+          "\nbannerHidden=" + d.querySelector("#subBanner").hidden);
+      } else if (step === "existing") {
+        openSub("OH1");
+        firstBench();
+        openSave();
+        var select = d.querySelector("#subSaveLineup");
+        var options = d.querySelectorAll("#subSaveLineup option");
+        select.value = options[options.length - 1].value;
+        var target = select.options[select.selectedIndex].textContent;
+        d.querySelector('[data-action="save-subs-existing"]').dispatchEvent(new frame.contentWindow.MouseEvent("click", { bubbles: true }));
+        diag("target=" + target +
+          "\nactive=" + d.querySelector("#lineupSelect").selectedOptions[0].textContent +
+          "\nbannerHidden=" + d.querySelector("#subBanner").hidden +
+          "\nsaveHidden=" + d.querySelector("#subSaveSheet").hidden);
+      }
+    } catch (error) {
+      diag("ERROR " + error.message);
+    }
+  });
+</script>
