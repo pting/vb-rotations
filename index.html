@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#102033" />
+    <meta
+      name="description"
+      content="Build volleyball 5-1 and 6-2 lineups and see home, serve-receive, and service positions for all six rotations."
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="Rotation Board" />
+    <title>Rotation Board — Volleyball Positioning</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body data-view="board" data-phase="home">
+    <div class="print-header" id="printHeader" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <div class="topbar-left">
+        <button
+          class="icon-btn nav-toggle"
+          type="button"
+          data-action="toggle-nav"
+          aria-controls="setup"
+          aria-expanded="true"
+          aria-label="Hide team setup and roster"
+          title="Team setup and roster"
+        >
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+        </button>
+
+        <a class="brand" href="./" aria-label="Rotation Board home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <circle cx="16" cy="16" r="12.5" stroke="currentColor" stroke-width="2" />
+              <path
+                d="M6 9.2c4.8 1.5 10.8 4.8 15.2 10.8M13.2 4.2c.8 6.3 3.8 12.8 10.1 16.3M27.4 12.6c-5.4.2-12.4 2.7-16.8 9.1"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+              />
+            </svg>
+          </span>
+          <span class="brand-copy">
+            <strong>Rotation Board</strong>
+            <small>5-1 &amp; 6-2 positioning</small>
+          </span>
+        </a>
+      </div>
+
+      <div class="topbar-right">
+        <span class="team-display" id="teamDisplay">My team</span>
+        <button class="btn btn-quiet btn-print" type="button" data-action="print">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path
+              d="M5.5 7V3.8h9V7M5.5 14.5H4a1.5 1.5 0 0 1-1.5-1.5v-4A1.5 1.5 0 0 1 4 7.5h12A1.5 1.5 0 0 1 17.5 9v4a1.5 1.5 0 0 1-1.5 1.5h-1.5M5.5 11.5h9v4.7h-9z"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          Print
+        </button>
+      </div>
+    </header>
+
+    <div class="nav-backdrop" data-action="close-nav" aria-hidden="true"></div>
+
+    <main class="workspace">
+      <aside class="sidebar" id="setup" aria-label="Team setup">
+        <div class="sidebar-bar">
+          <span>Team setup &amp; roster</span>
+          <button
+            class="icon-btn"
+            type="button"
+            data-action="close-nav"
+            aria-label="Hide team setup and roster"
+          >
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+
+        <section class="card team-card">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">Team</p>
+              <h2>Team setup</h2>
+            </div>
+          </div>
+
+          <label class="field">
+            <span class="field-label">Team name</span>
+            <input
+              id="teamName"
+              type="text"
+              maxlength="40"
+              placeholder="e.g. Northside Varsity"
+              autocomplete="organization"
+            />
+          </label>
+
+          <div class="field">
+            <span class="field-label">Offense</span>
+            <div class="offense-toggle" id="offenseToggle" role="group" aria-label="Offense">
+              <button type="button" data-action="set-offense" data-offense="5-1" aria-pressed="true">
+                <strong>5-1</strong>
+                <span>One setter</span>
+              </button>
+              <button type="button" data-action="set-offense" data-offense="6-2" aria-pressed="false">
+                <strong>6-2</strong>
+                <span>Two setters</span>
+              </button>
+            </div>
+            <p class="hint" id="offenseHint"></p>
+          </div>
+
+          <details class="guide">
+            <summary>Position guide</summary>
+            <div class="guide-body">
+              <p><strong>OH</strong> outside hitter · <strong>MB</strong> middle blocker · <strong>S</strong> setter · <strong>RS</strong> right side / opposite · <strong>L</strong> libero.</p>
+              <p>Rotations move clockwise. Rotation 1 has the primary setter in zone 1 (right back).</p>
+              <p>In a 6-2, each setter plays the back row while a paired right side plays the front row. S1 and RS1 run rotations 1–3; S2 and RS2 sub in for rotations 4–6. In a 5-1, one setter plays all six rotations.</p>
+              <p><strong>Home</strong> shows the logical rotation positions. <strong>Service</strong> shows the serving formation: the middle blocker holds the center of the net, the pins stagger around her, and the zone-1 player serves from behind the baseline. The middle blocker serves when she is in zone 1; otherwise the libero replaces her in the back row.</p>
+              <p>Each serve-receive rotation has two formations. Use the Option 1 / Option 2 toggle to switch between the two layouts from the reference diagrams.</p>
+              <p>Dotted lines mark side-to-side overlap rules; solid lines mark front-to-back overlap rules. Overlap lines appear on Home and Serve receive.</p>
+              <p class="guide-source">
+                Serve-receive patterns follow the
+                <a
+                  href="https://howtocoachvolleyball.com/resources/diagrams-serve-receive-rotations-4-2-6-2-5-1-5-2/"
+                  target="_blank"
+                  rel="noreferrer"
+                  >How to Coach Volleyball rotation diagrams</a
+                >.
+              </p>
+            </div>
+          </details>
+        </section>
+
+        <section class="card roster-card">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">Players</p>
+              <h2>Roster <span class="count" id="rosterCount">0</span></h2>
+            </div>
+          </div>
+
+          <form id="addPlayerForm" class="add-player" autocomplete="off">
+            <label class="sr-only" for="addName">Player name</label>
+            <input
+              id="addName"
+              name="name"
+              type="text"
+              maxlength="24"
+              placeholder="Player name"
+              required
+            />
+            <label class="sr-only" for="addNumber">Jersey number</label>
+            <input
+              id="addNumber"
+              name="number"
+              type="text"
+              maxlength="3"
+              inputmode="numeric"
+              pattern="[0-9]{1,3}"
+              placeholder="#"
+              required
+            />
+            <button class="btn btn-dark" type="submit">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              Add
+            </button>
+          </form>
+
+          <p class="form-error" id="rosterError" role="alert"></p>
+          <ul class="roster-list" id="rosterList"></ul>
+
+          <div class="roster-footer" id="rosterFooter">
+            <button class="btn btn-quiet btn-demo" type="button" data-action="demo">
+              Load example team
+            </button>
+          </div>
+        </section>
+
+        <section class="card lineup-card">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">On court</p>
+              <h2>Lineup <span class="count" id="lineupFilled">0/7</span></h2>
+            </div>
+          </div>
+          <p class="hint" id="lineupHint"></p>
+          <div class="lineup-list" id="lineupList"></div>
+
+          <div class="lineup-actions">
+            <button class="btn btn-quiet" type="button" data-action="autofill">
+              Auto-fill empty
+            </button>
+            <button class="btn btn-quiet" type="button" data-action="clear-lineup">
+              Clear
+            </button>
+          </div>
+        </section>
+
+        <section class="card mini-card-card">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">Saved locally · backup</p>
+              <h2>Your data</h2>
+            </div>
+          </div>
+          <p class="hint">
+            Roster, lineups, and settings are saved in this browser. Export a JSON backup before clearing
+            browser data or moving to another device.
+          </p>
+          <div class="data-actions">
+            <button class="btn btn-quiet" type="button" data-action="export-data">
+              Export JSON
+            </button>
+            <button class="btn btn-quiet" type="button" data-action="import-data">
+              Import JSON
+            </button>
+            <input
+              class="sr-only"
+              id="importFile"
+              type="file"
+              accept="application/json,.json"
+              tabindex="-1"
+            />
+          </div>
+          <p class="hint data-install-hint">
+            On iPhone or iPad, open this page in Safari and choose <strong>Share → Add to Home Screen</strong>
+            for a full-screen app.
+          </p>
+          <button class="btn btn-danger-quiet" type="button" data-action="reset">
+            Reset all data
+          </button>
+        </section>
+      </aside>
+
+      <section class="stage" id="stage" aria-label="Rotation board">
+        <div class="stage-head">
+          <div class="stage-title-group">
+            <p class="eyebrow" id="stageEyebrow">5-1 offense</p>
+            <h1 id="stageTitle">Rotation 1</h1>
+            <p class="stage-subtitle" id="stageSubtitle"></p>
+          </div>
+
+          <div class="stage-actions">
+            <div class="segmented" id="viewToggle" role="group" aria-label="View">
+              <button type="button" data-action="set-view" data-view="board" aria-pressed="true">
+                Board
+              </button>
+              <button type="button" data-action="set-view" data-view="grid" aria-pressed="false">
+                All rotations
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="stage-controls">
+          <div class="rotation-nav">
+            <button
+              class="rotation-step"
+              type="button"
+              data-action="prev-rotation"
+              aria-label="Previous rotation"
+              title="Previous rotation"
+            >
+              <span class="step-arrow" aria-hidden="true">←</span>
+              <span class="step-text">Back</span>
+            </button>
+            <div class="rotation-picker" id="rotationPicker" role="group" aria-label="Rotation"></div>
+            <button
+              class="rotation-step"
+              type="button"
+              data-action="next-rotation"
+              aria-label="Next rotation"
+              title="Next rotation"
+            >
+              <span class="step-text">Next</span>
+              <span class="step-arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+          <div class="stage-controls-right">
+            <div class="phase-tabs" id="phaseTabs" role="group" aria-label="Formation phase"></div>
+            <div
+              class="segmented receive-option-toggle"
+              id="receiveOptionToggle"
+              role="group"
+              aria-label="Serve receive formation"
+            ></div>
+          </div>
+        </div>
+
+        <div id="stageBody"></div>
+
+        <div class="stage-footer" id="stageFooter"></div>
+      </section>
+    </main>
+
+    <footer class="page-footer">
+      <span>Rotation Board</span>
+      <span>Home · serve receive · service</span>
+    </footer>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script src="logic.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
