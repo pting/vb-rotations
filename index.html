@@ -147,6 +147,48 @@
           </details>
         </section>
 
+        <section class="card lineup-card">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">On court</p>
+              <h2>Lineup <span class="count" id="lineupFilled">0/7</span></h2>
+            </div>
+          </div>
+
+          <div class="lineup-switcher">
+            <label class="lineup-select-field">
+              <span class="field-label">Saved lineups</span>
+              <select id="lineupSelect" aria-label="Select lineup"></select>
+            </label>
+            <div class="lineup-manage">
+              <button class="btn btn-quiet btn-small" type="button" data-action="new-lineup">
+                New
+              </button>
+              <button class="btn btn-quiet btn-small" type="button" data-action="duplicate-lineup">
+                Duplicate
+              </button>
+              <button class="btn btn-quiet btn-small" type="button" data-action="rename-lineup">
+                Rename
+              </button>
+              <button class="btn btn-quiet btn-small" type="button" data-action="delete-lineup">
+                Delete
+              </button>
+            </div>
+          </div>
+
+          <p class="hint" id="lineupHint"></p>
+          <div class="lineup-list" id="lineupList"></div>
+
+          <div class="lineup-actions">
+            <button class="btn btn-quiet" type="button" data-action="autofill">
+              Auto-fill empty
+            </button>
+            <button class="btn btn-quiet" type="button" data-action="clear-lineup">
+              Clear
+            </button>
+          </div>
+        </section>
+
         <section class="card roster-card">
           <div class="card-heading">
             <div>
@@ -190,48 +232,6 @@
           <div class="roster-footer" id="rosterFooter">
             <button class="btn btn-quiet btn-demo" type="button" data-action="demo">
               Load example team
-            </button>
-          </div>
-        </section>
-
-        <section class="card lineup-card">
-          <div class="card-heading">
-            <div>
-              <p class="eyebrow">On court</p>
-              <h2>Lineup <span class="count" id="lineupFilled">0/7</span></h2>
-            </div>
-          </div>
-
-          <div class="lineup-switcher">
-            <label class="lineup-select-field">
-              <span class="field-label">Saved lineups</span>
-              <select id="lineupSelect" aria-label="Select lineup"></select>
-            </label>
-            <div class="lineup-manage">
-              <button class="btn btn-quiet btn-small" type="button" data-action="new-lineup">
-                New
-              </button>
-              <button class="btn btn-quiet btn-small" type="button" data-action="duplicate-lineup">
-                Duplicate
-              </button>
-              <button class="btn btn-quiet btn-small" type="button" data-action="rename-lineup">
-                Rename
-              </button>
-              <button class="btn btn-quiet btn-small" type="button" data-action="delete-lineup">
-                Delete
-              </button>
-            </div>
-          </div>
-
-          <p class="hint" id="lineupHint"></p>
-          <div class="lineup-list" id="lineupList"></div>
-
-          <div class="lineup-actions">
-            <button class="btn btn-quiet" type="button" data-action="autofill">
-              Auto-fill empty
-            </button>
-            <button class="btn btn-quiet" type="button" data-action="clear-lineup">
-              Clear
             </button>
           </div>
         </section>
