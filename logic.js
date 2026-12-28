@@ -133,9 +133,9 @@ var VB = (function () {
         "L",
       ],
       description:
-        "Two setter/right-side pairs. The back-row setter runs the offense while the paired right side plays the front row.",
+        "Two setter/right-side pairs. Seven players are active at a time while the other setter and right side wait for Sub 6-2.",
       lineupNote:
-        "Assign 2 outsides, 2 middles, both setters, both right sides, and a libero. Rotations 1–3 use S1 and RS1; rotations 4–6 use S2 and RS2. Seven are on court at a time.",
+        "Assign 2 outsides, 2 middles, both setters, both right sides, and a libero. Seven are active at a time; the other setter/opposite pair waits for Sub 6-2.",
     },
   };
 
@@ -211,6 +211,77 @@ var VB = (function () {
       };
     })(),
   };
+
+  // ---------------------------------------------------------------------------
+  // 6-2 active pair helpers
+  // ---------------------------------------------------------------------------
+
+  function normalizeRotation(rotation) {
+    var value = Math.floor(Number(rotation));
+    return value >= 1 && value <= 6 ? value : 1;
+  }
+
+  function resolvePair(rotation, pair) {
+    if (pair === 1 || pair === 2) {
+      return pair;
+    }
+    return normalizeRotation(rotation) >= 4 ? 2 : 1;
+  }
+
+  function getPairInfo(pair) {
+    var value = pair === 2 ? 2 : 1;
+    return {
+      pair: value,
+      setter: value === 2 ? "S2" : "S1",
+      opposite: value === 2 ? "RS2" : "RS1",
+    };
+  }
+
+  // Returns the six on-court role tokens for an offense/rotation. In the 6-2
+  // the active pair is placed into the two setter/opposite positions from the
+  // base rotation. setterInA controls which of those two positional slots is
+  // occupied by the setter (the incoming setter takes the back-row slot).
+  function getRotationSlots(offense, rotation, pair, setterInA) {
+    var r = normalizeRotation(rotation);
+    var base = ROTATIONS["5-1"][r];
+    if (offense !== "6-2") {
+      return base;
+    }
+    var resolvedPair = resolvePair(r, pair);
+    var inA =
+      typeof setterInA === "boolean"
+        ? setterInA
+        : resolvedPair === 1;
+    var info = getPairInfo(resolvedPair);
+    var out = {};
+    for (var zone = 1; zone <= 6; zone += 1) {
+      var role = base[zone];
+      if (role === "S1") {
+        out[zone] = inA ? info.setter : info.opposite;
+      } else if (role === "RS1") {
+        out[zone] = inA ? info.opposite : info.setter;
+      } else {
+        out[zone] = role;
+      }
+    }
+    return out;
+  }
+
+  function getActiveSlots(offense, pair) {
+    if (offense !== "6-2") {
+      return OFFENSE_META["5-1"].slots.slice();
+    }
+    var info = getPairInfo(pair);
+    return ["OH1", "OH2", "MB1", "MB2", info.setter, info.opposite, "L"];
+  }
+
+  function getWaitingSlots(offense, pair) {
+    if (offense !== "6-2") {
+      return [];
+    }
+    var info = getPairInfo(pair === 2 ? 1 : 2);
+    return [info.setter, info.opposite];
+  }
 
   // ---------------------------------------------------------------------------
   // Court coordinates (normalized: x 0..1 left-to-right, y 0..1 net-to-backline)
@@ -487,20 +558,21 @@ var VB = (function () {
 
     var s1Zone = zoneOfRole(slots, "S1");
     var s2Zone = zoneOfRole(slots, "S2");
-    var backZone = s1Zone !== null ? s1Zone : s2Zone;
-    var backRole = s1Zone !== null ? "S1" : "S2";
+    var setterRole = s1Zone !== null ? "S1" : "S2";
+    var setterZone = s1Zone !== null ? s1Zone : s2Zone;
     var rs1Zone = zoneOfRole(slots, "RS1");
     var rs2Zone = zoneOfRole(slots, "RS2");
-    var frontZone = rs1Zone !== null ? rs1Zone : rs2Zone;
-    var frontRole = rs1Zone !== null ? "RS1" : "RS2";
+    var oppositeRole = rs1Zone !== null ? "RS1" : "RS2";
+    var oppositeZone = rs1Zone !== null ? rs1Zone : rs2Zone;
+    var setterFront = isFrontZone(setterZone);
     return {
-      primaryRole: backRole,
-      zone: backZone,
-      isFront: false,
-      frontRole: frontRole,
-      backRole: backRole,
-      frontZone: frontZone,
-      backZone: backZone,
+      primaryRole: setterRole,
+      zone: setterZone,
+      isFront: setterFront,
+      frontRole: setterFront ? setterRole : oppositeRole,
+      backRole: setterFront ? oppositeRole : setterRole,
+      frontZone: setterFront ? setterZone : oppositeZone,
+      backZone: setterFront ? oppositeZone : setterZone,
     };
   }
 
@@ -615,8 +687,8 @@ var VB = (function () {
     };
   }
 
-  function buildRotationEntities(state, rotation, phase) {
-    var slots = ROTATIONS[state.offense][rotation];
+  function buildRotationEntities(state, rotation, phase, pair, setterInA) {
+    var slots = getRotationSlots(state.offense, rotation, pair, setterInA);
     var lib = buildLiberoInfo(state, slots, phase);
     var receive = getReceivePattern(state, rotation);
     var mbInfo = getMBInfo(slots);
@@ -675,28 +747,39 @@ var VB = (function () {
     return entities;
   }
 
-  function sixTwoPairNote(setter) {
-    return (
-      "6-2 pair: " +
-      setter.primaryRole +
-      " sets from the back row; " +
-      setter.frontRole +
-      " plays the front row."
+  function sixTwoPairNotes(setter) {
+    var activePair = setter.primaryRole === "S2" ? 2 : 1;
+    var incoming = getPairInfo(activePair === 2 ? 1 : 2);
+    var notes = [];
+    if (setter.isFront) {
+      notes.push(
+        "6-2: " +
+          setter.primaryRole +
+          " is in the front row; " +
+          setter.backRole +
+          " is in the back row."
+      );
+    } else {
+      notes.push(
+        "6-2 pair: " +
+          setter.primaryRole +
+          " sets from the back row; " +
+          setter.frontRole +
+          " plays the front row."
+      );
+    }
+    notes.push(
+      "Sub 6-2 brings in " +
+        incoming.setter +
+        " and " +
+        incoming.opposite +
+        "."
     );
+    return notes;
   }
 
-  function sixTwoSubNote(rotation) {
-    if (rotation === 1) {
-      return "Entering rotation 1: S1 subs in for RS2 in the back row; RS1 enters for S2 in the front row.";
-    }
-    if (rotation === 4) {
-      return "Entering rotation 4: S2 subs in for RS1 in the back row; RS2 enters for S1 in the front row.";
-    }
-    return "";
-  }
-
-  function buildNotes(state, rotation, entities) {
-    var slots = ROTATIONS[state.offense][rotation];
+  function buildNotes(state, rotation, entities, pair, setterInA) {
+    var slots = getRotationSlots(state.offense, rotation, pair, setterInA);
     var setter = getSetterInfo(state.offense, slots);
     var mb = getMBInfo(slots);
     var lib = buildLiberoInfo(state, slots, state.phase);
@@ -717,11 +800,9 @@ var VB = (function () {
         notes.push(entityLabel(server) + " serves from zone 1.");
       }
       if (state.offense === "6-2") {
-        notes.push(sixTwoPairNote(setter));
-        var subNote = sixTwoSubNote(rotation);
-        if (subNote) {
-          notes.push(subNote);
-        }
+        sixTwoPairNotes(setter).forEach(function (note) {
+          notes.push(note);
+        });
       }
       if (lib.servingMB) {
         notes.push(
@@ -746,11 +827,9 @@ var VB = (function () {
         );
       }
       if (state.offense === "6-2") {
-        notes.push(sixTwoPairNote(setter));
-        var receiveSubNote = sixTwoSubNote(rotation);
-        if (receiveSubNote) {
-          notes.push(receiveSubNote);
-        }
+        sixTwoPairNotes(setter).forEach(function (note) {
+          notes.push(note);
+        });
       }
 
       var passers = entities
@@ -785,11 +864,9 @@ var VB = (function () {
       }
       notes.push("Players hold these positions until the serve is contacted.");
       if (state.offense === "6-2") {
-        notes.push(sixTwoPairNote(setter));
-        var serviceSubNote = sixTwoSubNote(rotation);
-        if (serviceSubNote) {
-          notes.push(serviceSubNote);
-        }
+        sixTwoPairNotes(setter).forEach(function (note) {
+          notes.push(note);
+        });
       }
       if (lib.servingMB) {
         notes.push(
@@ -845,18 +922,36 @@ var VB = (function () {
     return next;
   }
 
-  function getCourtState(state, rotationOverride, assignmentsOverride) {
+  function getCourtState(
+    state,
+    rotationOverride,
+    assignmentsOverride,
+    pairOverride,
+    setterInAOverride
+  ) {
     if (assignmentsOverride) {
       state = stateWithAssignments(state, assignmentsOverride);
     }
-    var rotation = rotationOverride || state.rotation;
-    var slots = ROTATIONS[state.offense][rotation];
+    var rotation = normalizeRotation(rotationOverride || state.rotation);
+    var pair =
+      state.offense === "6-2"
+        ? resolvePair(rotation, pairOverride)
+        : 1;
+    var setterInA =
+      state.offense === "6-2" ? setterInAOverride : undefined;
+    var slots = getRotationSlots(state.offense, rotation, pair, setterInA);
     var setter = getSetterInfo(state.offense, slots);
     var mb = getMBInfo(slots);
     var oh = getOHInfo(slots);
     var lib = buildLiberoInfo(state, slots, state.phase);
-    var entities = buildRotationEntities(state, rotation, state.phase);
-    var notes = buildNotes(state, rotation, entities);
+    var entities = buildRotationEntities(
+      state,
+      rotation,
+      state.phase,
+      pair,
+      setterInA
+    );
+    var notes = buildNotes(state, rotation, entities, pair, setterInA);
 
     var subtitle;
     if (state.offense === "5-1") {
@@ -870,9 +965,9 @@ var VB = (function () {
         setter.primaryRole +
         " · zone " +
         setter.zone +
-        " · " +
-        setter.frontRole +
-        " front row";
+        (setter.isFront
+          ? " · front row"
+          : " · " + setter.frontRole + " front row");
     }
     if (state.phase === "receive") {
       subtitle += " · Option " + (state.receiveOption === 2 ? 2 : 1);
@@ -883,6 +978,7 @@ var VB = (function () {
       phase: state.phase,
       receiveOption: state.receiveOption === 2 ? 2 : 1,
       offense: state.offense,
+      pair: pair,
       teamName: state.teamName,
       slots: slots,
       setter: setter,
@@ -905,16 +1001,9 @@ var VB = (function () {
   }
 
   function getPrimaryAction(rotation, phase) {
+    // Main game flow: Service -> Serve receive -> next rotation Service.
+    // Home stays available as a reference tab; from Home next shows Service.
     if (phase === "home") {
-      return {
-        label: "Show serve receive",
-        sub: "Rotation " + rotation + " · same rotation",
-        nextPhase: "receive",
-        nextRotation: rotation,
-      };
-    }
-
-    if (phase === "receive") {
       return {
         label: "Show service",
         sub: "Rotation " + rotation + " · serving formation",
@@ -923,11 +1012,20 @@ var VB = (function () {
       };
     }
 
+    if (phase === "service") {
+      return {
+        label: "Show serve receive",
+        sub: "Rotation " + rotation + " · same rotation",
+        nextPhase: "receive",
+        nextRotation: rotation,
+      };
+    }
+
     var next = rotation === 6 ? 1 : rotation + 1;
     return {
       label: next === 1 ? "Back to rotation 1" : "Next rotation · " + next,
-      sub: "Rotation " + next + " home",
-      nextPhase: "home",
+      sub: "Rotation " + next + " service",
+      nextPhase: "service",
       nextRotation: next,
     };
   }
@@ -1202,6 +1300,10 @@ var VB = (function () {
     ROLE_META: ROLE_META,
     OFFENSE_META: OFFENSE_META,
     ROTATIONS: ROTATIONS,
+    getRotationSlots: getRotationSlots,
+    getPairInfo: getPairInfo,
+    getActiveSlots: getActiveSlots,
+    getWaitingSlots: getWaitingSlots,
     BASE_COORDS: BASE_COORDS,
     SERVER_COORDS: SERVER_COORDS,
     RECEIVE: RECEIVE,

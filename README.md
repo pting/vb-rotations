@@ -24,9 +24,13 @@ and no database. Roster, lineups, and settings are saved in the browser's
   switch between them without losing assignments.
 - Ad-hoc substitutions — tap an on-court player to swap in a bench player, then
   save the change to an existing or new lineup, or discard it.
+- 6-2 pair substitution — seven players are active at a time; use **Sub 6-2**
+  at any time (or confirm it in the Next flow before rotation 4) to bring in the
+  waiting setter/right-side pair.
 - 5-1 lineup: OH1, OH2, MB1, MB2, S1, RS1, L.
 - 6-2 lineup: OH1, OH2, MB1, MB2, S1, S2, RS1, RS2, L.
 - Six rotations with Home, Serve receive, and Service views.
+- Main Next flow: Service → Serve receive → next rotation Service.
 - Board view (one rotation) and All Rotations view (all six at once).
 - Hideable Team Setup / Roster sidebar, with a mobile drawer.
 - Touch-friendly Back / Next rotation buttons and arrow-key navigation.
@@ -135,6 +139,30 @@ selector in the Lineup card to switch between them, and the buttons below it to:
 
 The 5-1 / 6-2 toggle switches offense groups and remembers the last lineup you
 used in each group. Rosters are shared across all lineups.
+
+## Stepping through rotations
+
+The large Next button follows the game sequence: **Service → Serve receive →
+next rotation Service**, ending with rotation 6 serve receive back to rotation
+1 service. **Home** stays available as a reference tab; starting from Home,
+Next goes to that rotation's Service view.
+
+In a 6-2, seven players are on court at a time. The lineup card shows the
+active seven and the waiting pair. When Next reaches rotation 3 serve receive,
+it offers **Sub 6-2** before rotation 4 service: click Next (or the Sub 6-2
+banner button) again to bring in the waiting setter and right side and advance,
+or choose **Not yet** to keep the current pair and continue. The same offer
+appears at rotation 6 serve receive before rotation 1 service when the other
+pair is ready. If the incoming pair is not fully assigned, Next keeps the
+current pair and moves on; use **Sub 6-2** to pick the incoming players when
+needed.
+
+**Sub 6-2** is also always available in the rotation controls. Click it at any
+time to swap to the other setter/right-side pair, or to choose the incoming
+players if their lineup slots are unfilled. Players chosen this way are stored
+as temporary substitutions, so the saved lineup is not changed. The pair choice
+resets when you switch lineups or offense, load the example team, import a
+backup, or reset data.
 
 ## Ad-hoc substitutions
 

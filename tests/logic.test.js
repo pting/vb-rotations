@@ -324,22 +324,122 @@ assert(setter4.primaryRole === "S2", "6-2 R4 setter is S2");
 assert(setter4.zone === 1, "6-2 R4 setter zone is 1");
 assert(setter4.frontRole === "RS2", "6-2 R4 front role is RS2");
 
-// 6-2 substitution notes.
+// 6-2 active pair notes reflect the pair on court and the waiting Sub 6-2 pair.
 demo.rotation = 1;
 demo.phase = "home";
 var notes1 = VB.getCourtState(demo, 1).notes.join(" ");
 assert(
-  notes1.indexOf("S1 subs in for RS2") !== -1 &&
-    notes1.indexOf("RS1 enters for S2") !== -1,
-  "6-2 R1 notes show pair substitution"
+  notes1.indexOf("S1 sets from the back row") !== -1 &&
+    notes1.indexOf("RS1 plays the front row") !== -1,
+  "6-2 R1 notes describe S1 back row / RS1 front row"
+);
+assert(
+  notes1.indexOf("Sub 6-2 brings in S2 and RS2") !== -1,
+  "6-2 R1 notes point to the waiting S2/RS2 pair"
 );
 
 demo.rotation = 4;
 var notes4 = VB.getCourtState(demo, 4).notes.join(" ");
 assert(
-  notes4.indexOf("S2 subs in for RS1") !== -1 &&
-    notes4.indexOf("RS2 enters for S1") !== -1,
-  "6-2 R4 notes show pair substitution"
+  notes4.indexOf("S2 sets from the back row") !== -1 &&
+    notes4.indexOf("RS2 plays the front row") !== -1,
+  "6-2 R4 notes describe S2 back row / RS2 front row"
+);
+assert(
+  notes4.indexOf("Sub 6-2 brings in S1 and RS1") !== -1,
+  "6-2 R4 notes point to the waiting S1/RS1 pair"
+);
+
+// 6-2 pair overrides: holding S1/RS1 into rotation 4 puts S1 in the front row
+// and RS1 in the back row; bringing S2/RS2 in at rotation 1 puts S2 back row.
+var heldR4 = VB.getCourtState(demo, 4, null, 1, true);
+var heldR4ByZone = {};
+heldR4.entities.forEach(function (entity) {
+  heldR4ByZone[entity.zone] = entity;
+});
+assert(
+  heldR4ByZone[4].role === "S1" && heldR4ByZone[1].role === "RS1",
+  "6-2 pair 1 held at R4 puts S1 front row zone 4 and RS1 back row zone 1"
+);
+assert(
+  heldR4ByZone[4].zone >= 4 && heldR4ByZone[1].zone <= 3,
+  "6-2 held pair 1 keeps front/back rows correct"
+);
+assert(
+  heldR4.setter.isFront === true && heldR4.setter.primaryRole === "S1",
+  "6-2 held pair 1 reports a front-row setter"
+);
+assert(
+  heldR4.notes
+    .join(" ")
+    .indexOf("S1 is in the front row; RS1 is in the back row") !== -1,
+  "6-2 held pair 1 notes report S1 front row"
+);
+assert(
+  heldR4.notes.join(" ").indexOf("Sub 6-2 brings in S2 and RS2") !== -1,
+  "6-2 held pair 1 notes still point to S2/RS2"
+);
+
+var earlyR1 = VB.getCourtState(demo, 1, null, 2, true);
+var earlyR1ByZone = {};
+earlyR1.entities.forEach(function (entity) {
+  earlyR1ByZone[entity.zone] = entity;
+});
+assert(
+  earlyR1ByZone[1].role === "S2" && earlyR1ByZone[4].role === "RS2",
+  "6-2 pair 2 at R1 puts S2 back row zone 1 and RS2 front row zone 4"
+);
+assert(
+  earlyR1.setter.primaryRole === "S2" && earlyR1.setter.isFront === false,
+  "6-2 pair 2 at R1 sets from the back row"
+);
+
+// A pair keeps its orientation across rotations while rotating.
+var pair2R4 = VB.getRotationSlots("6-2", 4, 2);
+assert(
+  pair2R4[1] === "S2" && pair2R4[4] === "RS2",
+  "pair 2 default at R4 puts S2 back row / RS2 front row"
+);
+var pair1R4 = VB.getRotationSlots("6-2", 4, 1);
+assert(
+  pair1R4[4] === "S1" && pair1R4[1] === "RS1",
+  "pair 1 default at R4 holds S1 front row / RS1 back row"
+);
+var pair2R1 = VB.getRotationSlots("6-2", 1, 2, true);
+assert(
+  pair2R1[1] === "S2" && pair2R1[4] === "RS2",
+  "pair 2 with setter-in-A at R1 puts S2 back row"
+);
+
+// Active/waiting slot helpers for the 6-2 lineup card.
+var activePair1 = VB.getActiveSlots("6-2", 1);
+var waitingPair1 = VB.getWaitingSlots("6-2", 1);
+assert(
+  activePair1.length === 7 &&
+    activePair1.indexOf("S1") !== -1 &&
+    activePair1.indexOf("RS1") !== -1 &&
+    activePair1.indexOf("S2") === -1 &&
+    activePair1.indexOf("RS2") === -1,
+  "6-2 pair 1 active slots are the seven S1/RS1 players"
+);
+assert(
+  waitingPair1.length === 2 &&
+    waitingPair1[0] === "S2" &&
+    waitingPair1[1] === "RS2",
+  "6-2 pair 1 waiting slots are S2/RS2"
+);
+assert(
+  VB.getWaitingSlots("6-2", 2).join(",") === "S1,RS1",
+  "6-2 pair 2 waiting slots are S1/RS1"
+);
+assert(
+  VB.getActiveSlots("6-2", 2).indexOf("S2") !== -1 &&
+    VB.getActiveSlots("6-2", 2).indexOf("S1") === -1,
+  "6-2 pair 2 active slots use S2/RS2"
+);
+assert(
+  VB.getActiveSlots("5-1", 1).length === 7,
+  "5-1 active slots stay the seven roster slots"
 );
 
 // Demo 6-2 lineup assigns all nine roles.
@@ -567,26 +667,34 @@ assert(s62r4.indexOf("RS1") === -1, "6-2 R4 service has no RS1");
   );
 });
 
-// Primary action sequence: Home -> Serve receive -> Service -> next Home.
+// Primary action sequence: Service -> same-rotation Receive -> next Service.
+// Home stays available and advances to Service in the same rotation.
 var a1 = VB.getPrimaryAction(1, "home");
 assert(
-  a1.nextPhase === "receive" && a1.nextRotation === 1,
-  "home -> receive same rotation"
+  a1.nextPhase === "service" && a1.nextRotation === 1,
+  "home -> service same rotation"
+);
+var a1s = VB.getPrimaryAction(1, "service");
+assert(
+  a1s.nextPhase === "receive" && a1s.nextRotation === 1,
+  "service r1 -> receive r1"
 );
 var a2 = VB.getPrimaryAction(1, "receive");
 assert(
-  a2.nextPhase === "service" && a2.nextRotation === 1,
-  "receive r1 -> service r1"
+  a2.nextPhase === "service" && a2.nextRotation === 2,
+  "receive r1 -> service r2"
 );
-var a3 = VB.getPrimaryAction(6, "service");
+var a3 = VB.getPrimaryAction(6, "receive");
 assert(
-  a3.nextPhase === "home" && a3.nextRotation === 1,
-  "service r6 -> home r1"
+  a3.nextPhase === "service" &&
+    a3.nextRotation === 1 &&
+    a3.label === "Back to rotation 1",
+  "receive r6 -> service r1"
 );
-var a4 = VB.getPrimaryAction(1, "service");
+var a4 = VB.getPrimaryAction(6, "service");
 assert(
-  a4.nextPhase === "home" && a4.nextRotation === 2,
-  "service r1 -> home r2"
+  a4.nextPhase === "receive" && a4.nextRotation === 6,
+  "service r6 -> receive r6"
 );
 
 // Validation drops unknown players and invalid slots.

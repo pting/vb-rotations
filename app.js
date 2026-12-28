@@ -12,6 +12,14 @@
   // Ad-hoc substitutions live only in this session. They override the active
   // lineup on the board but never touch the saved assignments.
   var substitutions = {};
+  // 6-2 pair substitution session state. sixTwoPair === null means follow the
+  // rotation schedule (S1/RS1 for 1–3, S2/RS2 for 4–6). Once Sub 6-2 (or Not
+  // yet) is used, the pair and slot orientation stay explicit until reset.
+  var sixTwoPair = null;
+  var sixTwoSetterInA = null;
+  var pendingSixTwo = null;
+  var sixTwoSheetTarget = null;
+  var sixTwoReturnFocus = null;
   var subSlot = null;
   var sheetReturnFocus = null;
   var saveReturnFocus = null;
@@ -99,6 +107,55 @@
     substitutions = {};
   }
 
+  function resetSixTwoFlow() {
+    sixTwoPair = null;
+    sixTwoSetterInA = null;
+    pendingSixTwo = null;
+    closeSixTwoSheet(true);
+  }
+
+  function pairMeta(pair) {
+    var value = pair === 2 ? 2 : 1;
+    return {
+      pair: value,
+      setter: value === 2 ? "S2" : "S1",
+      opposite: value === 2 ? "RS2" : "RS1",
+    };
+  }
+
+  function pairForRotation(rotation) {
+    if (state.offense !== "6-2") {
+      return 1;
+    }
+    if (sixTwoPair === 1 || sixTwoPair === 2) {
+      return sixTwoPair;
+    }
+    return rotation >= 4 ? 2 : 1;
+  }
+
+  function setterInAForRotation(rotation) {
+    if (state.offense !== "6-2") {
+      return undefined;
+    }
+    if (
+      (sixTwoPair === 1 || sixTwoPair === 2) &&
+      typeof sixTwoSetterInA === "boolean"
+    ) {
+      return sixTwoSetterInA;
+    }
+    return pairForRotation(rotation) === 1;
+  }
+
+  function entitiesFor(rotation) {
+    return VB.getCourtState(
+      state,
+      rotation,
+      hasSubstitutions() ? substitutions : null,
+      pairForRotation(rotation),
+      setterInAForRotation(rotation)
+    );
+  }
+
   function entitySlot(entity) {
     return entity.isLibero ? "L" : entity.role;
   }
@@ -116,12 +173,40 @@
   }
 
   function displayCourt(rotation) {
-    return markSubstitutions(
-      VB.getCourtState(
-        state,
-        rotation,
-        hasSubstitutions() ? substitutions : null
-      )
+    return markSubstitutions(entitiesFor(rotation));
+  }
+
+  function effectiveAssignment(slot) {
+    if (substitutions[slot]) {
+      return substitutions[slot];
+    }
+    return currentLineup()[slot] || "";
+  }
+
+  function pairAvailable(pair) {
+    var meta = pairMeta(pair);
+    return Boolean(
+      playerById(effectiveAssignment(meta.setter)) &&
+        playerById(effectiveAssignment(meta.opposite))
+    );
+  }
+
+  function playerSummaryForSlot(slot) {
+    var player = playerById(effectiveAssignment(slot));
+    return player ? "#" + player.number + " " + player.name : "unassigned";
+  }
+
+  function incomingSubSummary(targetPair) {
+    var incoming = pairMeta(targetPair);
+    var outgoing = pairMeta(targetPair === 1 ? 2 : 1);
+    return (
+      incoming.setter +
+      " & " +
+      incoming.opposite +
+      " in for " +
+      outgoing.setter +
+      " & " +
+      outgoing.opposite
     );
   }
 
@@ -142,7 +227,12 @@
   function syncSheetClass() {
     var sub = $("#subSheet");
     var save = $("#subSaveSheet");
-    var open = Boolean((sub && !sub.hidden) || (save && !save.hidden));
+    var six = $("#sixTwoSheet");
+    var open = Boolean(
+      (sub && !sub.hidden) ||
+        (save && !save.hidden) ||
+        (six && !six.hidden)
+    );
     document.body.classList.toggle("sheet-open", open);
   }
 
@@ -207,6 +297,227 @@
       '<button class="btn btn-dark btn-small" type="button" data-action="open-save-subs">Save as lineup…</button>' +
       '<button class="btn btn-quiet btn-small" type="button" data-action="discard-subs">Discard</button>' +
       "</div>";
+  }
+
+  function renderSixTwoBanner() {
+    var container = $("#sixTwoBanner");
+    if (!container) {
+      return;
+    }
+    if (!pendingSixTwo || state.offense !== "6-2") {
+      container.hidden = true;
+      container.innerHTML = "";
+      return;
+    }
+    var incoming = pairMeta(pendingSixTwo.targetPair);
+    var outgoing = pairMeta(incoming.pair === 1 ? 2 : 1);
+    var detail =
+      incoming.setter +
+      " " +
+      playerSummaryForSlot(incoming.setter) +
+      " and " +
+      incoming.opposite +
+      " " +
+      playerSummaryForSlot(incoming.opposite) +
+      " in for " +
+      outgoing.setter +
+      " and " +
+      outgoing.opposite +
+      ".";
+    container.hidden = false;
+    container.innerHTML =
+      '<div class="sub-banner-main">' +
+      '<div class="sub-banner-copy">' +
+      "<strong>6-2 substitution ready</strong>" +
+      "<span>Rotation " +
+      pendingSixTwo.nextRotation +
+      " service is next · " +
+      esc(detail) +
+      "</span>" +
+      "</div>" +
+      "</div>" +
+      '<div class="sub-banner-actions">' +
+      '<button class="btn btn-dark btn-small six-two-confirm" type="button" data-action="six-two-sub">Sub 6-2</button>' +
+      '<button class="btn btn-quiet btn-small" type="button" data-action="six-two-skip" title="Keep the current pair and continue">Not yet</button>' +
+      "</div>";
+  }
+
+  function renderSixTwoControl() {
+    var container = $("#sixTwoControl");
+    if (!container) {
+      return;
+    }
+    if (state.offense !== "6-2") {
+      container.hidden = true;
+      container.innerHTML = "";
+      return;
+    }
+    var current = pairMeta(pairForRotation(state.rotation));
+    var incoming = pairMeta(current.pair === 1 ? 2 : 1);
+    var pending = Boolean(pendingSixTwo);
+    var title =
+      "Sub 6-2: bring " +
+      incoming.setter +
+      " and " +
+      incoming.opposite +
+      " in" +
+      (pending ? " and continue to rotation " + pendingSixTwo.nextRotation : "");
+    container.hidden = false;
+    container.innerHTML =
+      '<button class="six-two-sub-btn' +
+      (pending ? " is-pending" : "") +
+      '" type="button" data-action="six-two-sub" title="' +
+      esc(title) +
+      '" aria-label="' +
+      esc(title) +
+      '">Sub 6-2</button>';
+  }
+
+  function sixTwoSlotOptions(slot) {
+    var allSlots = VB.OFFENSE_META["6-2"].slots;
+    var currentId = effectiveAssignment(slot);
+    var blocked = {};
+    allSlots.forEach(function (other) {
+      if (other === slot) {
+        return;
+      }
+      var id = effectiveAssignment(other);
+      if (id) {
+        blocked[id] = true;
+      }
+    });
+    return state.players
+      .slice()
+      .sort(sortPlayers)
+      .filter(function (player) {
+        return !blocked[player.id] || player.id === currentId;
+      })
+      .map(function (player) {
+        return (
+          '<option value="' +
+          esc(player.id) +
+          '"' +
+          (player.id === currentId ? " selected" : "") +
+          ">" +
+          esc("#" + player.number + " " + player.name) +
+          "</option>"
+        );
+      })
+      .join("");
+  }
+
+  function renderSixTwoSheet() {
+    var sheet = $("#sixTwoSheet");
+    var body = $("#sixTwoSheetBody");
+    var title = $("#sixTwoSheetTitle");
+    if (!sheet || !body) {
+      return;
+    }
+    if (!sixTwoSheetTarget) {
+      sheet.hidden = true;
+      syncSheetClass();
+      return;
+    }
+    var incoming = pairMeta(sixTwoSheetTarget);
+    var outgoing = pairMeta(incoming.pair === 1 ? 2 : 1);
+    var hasPlayers = state.players.length > 0;
+    if (title) {
+      title.textContent = "Sub 6-2";
+    }
+    function field(slot, label) {
+      var options = sixTwoSlotOptions(slot);
+      if (!options) {
+        options =
+          '<option value="">' +
+          (hasPlayers ? "No players available" : "Add players first") +
+          "</option>";
+      }
+      return (
+        '<div class="save-block">' +
+        '<label class="field-label" for="sixTwoPick-' +
+        esc(slot) +
+        '">' +
+        esc(label + " · " + slot) +
+        "</label>" +
+        '<div class="save-row six-two-pick-row">' +
+        '<select id="sixTwoPick-' +
+        esc(slot) +
+        '" data-six-two-pick="' +
+        esc(slot) +
+        '"' +
+        (hasPlayers ? "" : " disabled") +
+        ">" +
+        '<option value="">— Select player —</option>' +
+        options +
+        "</select>" +
+        "</div>" +
+        "</div>"
+      );
+    }
+
+    body.innerHTML =
+      '<div class="sub-current" style="--role-color:' +
+      roleColor(outgoing.setter) +
+      '">' +
+      '<div class="sub-current-copy">' +
+      "<strong>Current pair · " +
+      esc(outgoing.setter + " & " + outgoing.opposite) +
+      "</strong>" +
+      "<span>" +
+      esc(
+        outgoing.setter +
+          " " +
+          playerSummaryForSlot(outgoing.setter) +
+          " · " +
+          outgoing.opposite +
+          " " +
+          playerSummaryForSlot(outgoing.opposite)
+      ) +
+      "</span>" +
+      "</div>" +
+      "</div>" +
+      '<p class="sheet-note">Choose the incoming setter and right side for Sub 6-2. This changes the board only — the saved lineup stays the same.</p>' +
+      field(incoming.setter, "Incoming setter") +
+      field(incoming.opposite, "Incoming right side") +
+      '<p class="sheet-error" id="sixTwoSheetError" role="alert"></p>' +
+      '<div class="six-two-sheet-actions">' +
+      '<button class="btn btn-dark" type="button" data-action="confirm-six-two-sub">Sub 6-2</button>' +
+      '<button class="btn btn-quiet" type="button" data-action="close-six-two">Cancel</button>' +
+      "</div>";
+
+    sheet.hidden = false;
+    syncSheetClass();
+  }
+
+  function openSixTwoSheet(targetPair, trigger) {
+    sixTwoSheetTarget = targetPair === 2 ? 2 : 1;
+    sixTwoReturnFocus = trigger || document.activeElement;
+    renderSixTwoSheet();
+    var sheet = $("#sixTwoSheet");
+    if (!sheet || sheet.hidden) {
+      return;
+    }
+    var panel = sheet.querySelector(".sheet-panel");
+    if (panel) {
+      panel.focus();
+    }
+  }
+
+  function closeSixTwoSheet(skipFocus) {
+    sixTwoSheetTarget = null;
+    var sheet = $("#sixTwoSheet");
+    if (sheet) {
+      sheet.hidden = true;
+    }
+    syncSheetClass();
+    if (
+      !skipFocus &&
+      sixTwoReturnFocus &&
+      sixTwoReturnFocus.isConnected
+    ) {
+      sixTwoReturnFocus.focus();
+    }
+    sixTwoReturnFocus = null;
   }
 
   function renderSubSheet() {
@@ -349,6 +660,7 @@
       substitutions[slot] = playerId;
     }
     closeSub();
+    pendingStillAvailable();
     renderStage();
     animateStage();
     showToast(
@@ -361,6 +673,7 @@
       return;
     }
     delete substitutions[slot];
+    pendingStillAvailable();
     renderStage();
     animateStage();
     showToast("Substitution removed.");
@@ -373,9 +686,158 @@
     substitutions = {};
     closeSaveSubs();
     closeSub();
+    pendingStillAvailable();
     renderStage();
     animateStage();
     showToast("Ad-hoc substitutions discarded.");
+  }
+
+  function pendingStillAvailable() {
+    if (pendingSixTwo && !pairAvailable(pendingSixTwo.targetPair)) {
+      pendingSixTwo = null;
+    }
+  }
+
+  function finishSixTwoSub(targetPair, moveNext) {
+    var wasPending = pendingSixTwo;
+    var pair = targetPair === 2 ? 2 : 1;
+    var subRotation =
+      moveNext && wasPending ? wasPending.nextRotation : state.rotation;
+    sixTwoPair = pair;
+    // A fresh substitution puts the incoming setter in the back-row slot.
+    sixTwoSetterInA = subRotation <= 3;
+    pendingSixTwo = null;
+    if (moveNext && wasPending) {
+      state.rotation = wasPending.nextRotation;
+      state.phase = "service";
+      save();
+    }
+    closeSixTwoSheet(true);
+    closeSub();
+    renderAll();
+    animateStage();
+    showToast("Sub 6-2: " + incomingSubSummary(pair) + ".");
+  }
+
+  function requestSixTwoSub(trigger) {
+    if (state.offense !== "6-2") {
+      return;
+    }
+    if (pendingSixTwo) {
+      var pendingTarget = pendingSixTwo.targetPair;
+      if (pairAvailable(pendingTarget)) {
+        finishSixTwoSub(pendingTarget, true);
+      } else {
+        openSixTwoSheet(pendingTarget, trigger);
+      }
+      return;
+    }
+    var current = pairForRotation(state.rotation);
+    var target = current === 1 ? 2 : 1;
+    if (pairAvailable(target)) {
+      finishSixTwoSub(target, false);
+    } else {
+      openSixTwoSheet(target, trigger);
+    }
+  }
+
+  function skipSixTwoSub() {
+    if (!pendingSixTwo) {
+      return;
+    }
+    var current = pairForRotation(state.rotation);
+    if (!(sixTwoPair === 1 || sixTwoPair === 2)) {
+      sixTwoPair = current;
+      sixTwoSetterInA = current === 1;
+    } else if (typeof sixTwoSetterInA !== "boolean") {
+      sixTwoSetterInA = sixTwoPair === 1;
+    }
+    var nextRotation = pendingSixTwo.nextRotation;
+    pendingSixTwo = null;
+    state.rotation = nextRotation;
+    state.phase = "service";
+    save();
+    closeSixTwoSheet(true);
+    renderAll();
+    animateStage();
+    showToast(
+      "Sub 6-2 skipped. Staying in 6-2 with " +
+        pairMeta(current).setter +
+        " and " +
+        pairMeta(current).opposite +
+        "."
+    );
+  }
+
+  function confirmSixTwoSheet() {
+    if (!sixTwoSheetTarget) {
+      return;
+    }
+    var target = sixTwoSheetTarget;
+    var incoming = pairMeta(target);
+    var error = $("#sixTwoSheetError");
+    var body = $("#sixTwoSheetBody");
+    var setterSelect = body
+      ? body.querySelector('[data-six-two-pick="' + incoming.setter + '"]')
+      : null;
+    var oppositeSelect = body
+      ? body.querySelector('[data-six-two-pick="' + incoming.opposite + '"]')
+      : null;
+    var setterId = setterSelect ? setterSelect.value : "";
+    var oppositeId = oppositeSelect ? oppositeSelect.value : "";
+
+    if (!setterId) {
+      if (error) {
+        error.textContent = "Select a player for " + incoming.setter + ".";
+      }
+      if (setterSelect) {
+        setterSelect.focus();
+      }
+      return;
+    }
+    if (!oppositeId) {
+      if (error) {
+        error.textContent = "Select a player for " + incoming.opposite + ".";
+      }
+      if (oppositeSelect) {
+        oppositeSelect.focus();
+      }
+      return;
+    }
+    if (setterId === oppositeId) {
+      if (error) {
+        error.textContent =
+          "Choose two different players for " +
+          incoming.setter +
+          " and " +
+          incoming.opposite +
+          ".";
+      }
+      if (oppositeSelect) {
+        oppositeSelect.focus();
+      }
+      return;
+    }
+    if (!playerById(setterId) || !playerById(oppositeId)) {
+      if (error) {
+        error.textContent = "Those players are no longer on the roster.";
+      }
+      return;
+    }
+
+    var saved = currentLineup();
+    if (saved[incoming.setter] === setterId) {
+      delete substitutions[incoming.setter];
+    } else {
+      substitutions[incoming.setter] = setterId;
+    }
+    if (saved[incoming.opposite] === oppositeId) {
+      delete substitutions[incoming.opposite];
+    } else {
+      substitutions[incoming.opposite] = oppositeId;
+    }
+    var moveNext = Boolean(pendingSixTwo);
+    finishSixTwoSub(target, moveNext);
   }
 
   function mergedAssignments(base) {
@@ -490,6 +952,7 @@
   function acceptSubstitutions(lineup, message) {
     substitutions = {};
     state.activeLineupIds[state.offense] = lineup.id;
+    pendingStillAvailable();
     save();
     closeSaveSubs();
     renderAll();
@@ -891,102 +1354,183 @@
 
     var slots = VB.OFFENSE_META[state.offense].slots;
     var lineup = currentLineup();
-    var count = VB.countFilled(state);
+    var isSixTwo = state.offense === "6-2";
+    var activePair = isSixTwo ? pairForRotation(state.rotation) : 1;
+    var activeSlots = isSixTwo
+      ? VB.getActiveSlots("6-2", activePair)
+      : slots;
+    var waitingSlots = isSixTwo ? VB.getWaitingSlots("6-2", activePair) : [];
+    var activeCount = activeSlots.filter(function (slot) {
+      return Boolean(lineup[slot]);
+    }).length;
 
-    filled.textContent = count + "/" + slots.length;
-    var missing = slots.length - count;
+    if (isSixTwo) {
+      filled.textContent = activeCount + "/7";
+      filled.title =
+        "Seven active players; " +
+        waitingSlots.join(" and ") +
+        " wait for Sub 6-2.";
+    } else {
+      filled.textContent = activeCount + "/" + activeSlots.length;
+      filled.title = "";
+    }
+
+    var missingActive = activeSlots.length - activeCount;
     var warning = "";
     if (state.players.length < slots.length) {
       warning =
         '<span class="lineup-warning">Add at least ' +
         slots.length +
-        " players to fill the lineup.</span>";
-    } else if (missing > 0) {
+        " players to fill " +
+        (isSixTwo ? "both 6-2 pairs." : "the lineup.") +
+        "</span>";
+    } else if (isSixTwo) {
+      if (missingActive > 0) {
+        warning +=
+          '<span class="lineup-warning">' +
+          missingActive +
+          " active role" +
+          (missingActive === 1 ? "" : "s") +
+          " still unassigned.</span>";
+      }
+      var waitingMissing = waitingSlots.filter(function (slot) {
+        return !lineup[slot];
+      });
+      if (waitingMissing.length) {
+        warning +=
+          '<span class="lineup-warning">' +
+          esc(waitingMissing.join(" and ")) +
+          " not set for Sub 6-2.</span>";
+      }
+    } else if (missingActive > 0) {
       warning =
         '<span class="lineup-warning">' +
-        missing +
+        missingActive +
         " role" +
-        (missing === 1 ? "" : "s") +
+        (missingActive === 1 ? "" : "s") +
         " still unassigned.</span>";
     }
     hint.innerHTML = esc(VB.OFFENSE_META[state.offense].lineupNote) + warning;
 
-    var used = {};
-    slots.forEach(function (slot) {
-      if (lineup[slot]) {
-        used[lineup[slot]] = true;
+    function slotRow(slot, rowClass) {
+      var currentId = lineup[slot] || "";
+      var usedByOthers = {};
+      slots.forEach(function (other) {
+        if (other !== slot && lineup[other]) {
+          usedByOthers[lineup[other]] = true;
+        }
+      });
+
+      var options = state.players
+        .slice()
+        .sort(sortPlayers)
+        .filter(function (player) {
+          return !usedByOthers[player.id] || player.id === currentId;
+        })
+        .map(function (player) {
+          return (
+            '<option value="' +
+            esc(player.id) +
+            '"' +
+            (player.id === currentId ? " selected" : "") +
+            ">" +
+            esc("#" + player.number + " " + player.name) +
+            "</option>"
+          );
+        })
+        .join("");
+
+      if (!options) {
+        options =
+          '<option value="">' +
+          (state.players.length ? "No players available" : "Add players first") +
+          "</option>";
       }
-    });
 
-    list.innerHTML = slots
-      .map(function (slot) {
-        var currentId = lineup[slot] || "";
-        var usedByOthers = {};
-        slots.forEach(function (other) {
-          if (other !== slot && lineup[other]) {
-            usedByOthers[lineup[other]] = true;
-          }
-        });
+      return (
+        '<div class="slot-row' +
+        (rowClass ? " " + rowClass : "") +
+        '">' +
+        '<span class="slot-role" style="--role-color:' +
+        roleColor(slot) +
+        '">' +
+        esc(slot) +
+        "</span>" +
+        '<label class="select-wrap">' +
+        '<span class="sr-only">' +
+        esc(roleName(slot)) +
+        "</span>" +
+        '<select data-action="assign" data-slot="' +
+        esc(slot) +
+        '" id="slot-' +
+        esc(slot) +
+        '"' +
+        (state.players.length ? "" : " disabled") +
+        ">" +
+        '<option value="">' +
+        (state.players.length ? "— Select player —" : "Add players first") +
+        "</option>" +
+        options +
+        "</select>" +
+        "</label>" +
+        "</div>"
+      );
+    }
 
-        var options = state.players
-          .slice()
-          .sort(sortPlayers)
-          .filter(function (player) {
-            return !usedByOthers[player.id] || player.id === currentId;
+    if (isSixTwo) {
+      var activeMeta = pairMeta(activePair);
+      var waitingMeta = pairMeta(activePair === 1 ? 2 : 1);
+      list.innerHTML =
+        '<div class="lineup-group-head"><span>Active seven</span><span class="lineup-group-tag">' +
+        esc(activeMeta.setter + " · " + activeMeta.opposite + " on court") +
+        "</span></div>" +
+        activeSlots
+          .map(function (slot) {
+            return slotRow(slot, "");
           })
-          .map(function (player) {
-            return (
-              '<option value="' +
-              esc(player.id) +
-              '"' +
-              (player.id === currentId ? " selected" : "") +
-              ">" +
-              esc("#" + player.number + " " + player.name) +
-              "</option>"
-            );
+          .join("") +
+        '<div class="lineup-group-head is-waiting"><span>Sub 6-2 pair</span><span class="lineup-group-tag">' +
+        esc(waitingMeta.setter + " · " + waitingMeta.opposite + " waiting") +
+        "</span></div>" +
+        waitingSlots
+          .map(function (slot) {
+            return slotRow(slot, "is-waiting");
           })
           .join("");
-
-        if (!options) {
-          options =
-            '<option value="">' +
-            (state.players.length ? "No players available" : "Add players first") +
-            "</option>";
-        }
-
-        return (
-          '<div class="slot-row">' +
-          '<span class="slot-role" style="--role-color:' +
-          roleColor(slot) +
-          '">' +
-          esc(slot) +
-          "</span>" +
-          '<label class="select-wrap">' +
-          '<span class="sr-only">' +
-          esc(roleName(slot)) +
-          "</span>" +
-          '<select data-action="assign" data-slot="' +
-          esc(slot) +
-          '" id="slot-' +
-          esc(slot) +
-          '"' +
-          (state.players.length ? "" : " disabled") +
-          ">" +
-          '<option value="">' +
-          (state.players.length ? "— Select player —" : "Add players first") +
-          "</option>" +
-          options +
-          "</select>" +
-          "</label>" +
-          "</div>"
-        );
-      })
-      .join("");
+    } else {
+      list.innerHTML = slots
+        .map(function (slot) {
+          return slotRow(slot, "");
+        })
+        .join("");
+    }
   }
 
   // ---------------------------------------------------------------------------
   // Rendering: stage
   // ---------------------------------------------------------------------------
+
+  function currentPrimaryAction() {
+    if (pendingSixTwo) {
+      var incoming = pairMeta(pendingSixTwo.targetPair);
+      return {
+        label: "Sub 6-2",
+        kicker: "6-2 substitution",
+        sub:
+          "Rotation " +
+          pendingSixTwo.nextRotation +
+          " service · " +
+          incoming.setter +
+          " & " +
+          incoming.opposite +
+          " in",
+        nextPhase: "service",
+        nextRotation: pendingSixTwo.nextRotation,
+        isSixTwoSub: true,
+      };
+    }
+    return VB.getPrimaryAction(state.rotation, state.phase);
+  }
 
   function renderStage() {
     var court = displayCourt(state.rotation);
@@ -1026,7 +1570,12 @@
     if (picker) {
       picker.innerHTML = [1, 2, 3, 4, 5, 6]
         .map(function (rotation) {
-          var slots = VB.ROTATIONS[state.offense][rotation];
+          var slots = VB.getRotationSlots(
+            state.offense,
+            rotation,
+            pairForRotation(rotation),
+            setterInAForRotation(rotation)
+          );
           var setter = VB.getSetterInfo(state.offense, slots);
           var active = rotation === state.rotation;
           return (
@@ -1114,11 +1663,13 @@
     }
 
     renderSubBanner();
+    renderSixTwoBanner();
+    renderSixTwoControl();
     renderPrintHeader();
   }
 
   function renderBoard(court) {
-    var primary = VB.getPrimaryAction(state.rotation, state.phase);
+    var primary = currentPrimaryAction();
     var phaseMeta = VB.PHASE_META[state.phase];
     var overlapLabel =
       "Dotted lines show side-to-side overlap rules; solid lines show front-to-back rules.";
@@ -1150,12 +1701,14 @@
       "</div>" +
       renderCourtSVG(court, false) +
       "</div>" +
-      '<button class="primary-action" type="button" data-action="advance" aria-label="' +
+      '<button class="primary-action' +
+      (primary.isSixTwoSub ? " is-six-two-sub" : "") +
+      '" type="button" data-action="advance" aria-label="' +
       esc(primary.label) +
       '">' +
       '<span class="primary-copy">' +
       '<span class="primary-kicker">' +
-      (state.phase === "home" ? "Next" : "Next step") +
+      esc(primary.kicker || (state.phase === "home" ? "Next" : "Next step")) +
       "</span>" +
       '<span class="primary-label">' +
       esc(primary.label) +
@@ -1333,7 +1886,7 @@
       '<section class="footer-card footer-card-wide">' +
       "<h3>Legend</h3>" +
       legendHTML() +
-      '<p class="hint">Home shows the logical rotation. Service shows the serving formation: the middle blocker holds the center of the net, the pins stagger around her, and the zone-1 player serves from behind the baseline. The middle blocker serves when she is in zone 1; otherwise the libero replaces her in the back row. Serve receive layouts follow the reference rotation diagrams; use the Option 1 / Option 2 toggle to compare both formations. In the 6-2, S1 and RS1 run rotations 1–3, then S2 and RS2 sub in for rotations 4–6.</p>' +
+      '<p class="hint">Home shows the logical rotation. Service shows the serving formation: the middle blocker holds the center of the net, the pins stagger around her, and the zone-1 player serves from behind the baseline. The middle blocker serves when she is in zone 1; otherwise the libero replaces her in the back row. Serve receive layouts follow the reference rotation diagrams; use the Option 1 / Option 2 toggle to compare both formations. In the 6-2, seven players are active at a time; use Sub 6-2 to bring in the waiting setter and opposite pair, or advance through Next at the rotation 3 serve-receive step.</p>' +
       "</section>"
     );
   }
@@ -1816,6 +2369,7 @@
     if (rotation < 1 || rotation > 6) {
       return;
     }
+    pendingSixTwo = null;
     state.rotation = rotation;
     save();
     renderStage();
@@ -1829,6 +2383,7 @@
     } else if (next > 6) {
       next = 1;
     }
+    pendingSixTwo = null;
     state.rotation = next;
     state.view = "board";
     save();
@@ -1840,6 +2395,7 @@
     if (VB.PHASES.indexOf(phase) === -1) {
       return;
     }
+    pendingSixTwo = null;
     state.phase = phase;
     save();
     renderStage();
@@ -1865,6 +2421,63 @@
 
   function advance() {
     var action = VB.getPrimaryAction(state.rotation, state.phase);
+
+    if (state.offense === "6-2") {
+      if (pendingSixTwo) {
+        if (pairAvailable(pendingSixTwo.targetPair)) {
+          finishSixTwoSub(pendingSixTwo.targetPair, true);
+        } else {
+          openSixTwoSheet(pendingSixTwo.targetPair, document.activeElement);
+        }
+        return;
+      }
+
+      // At the rotation 3 -> 4 and rotation 6 -> 1 boundaries the 6-2 pair
+      // normally changes. If the incoming pair is not ready, stay in 6-2
+      // with the current pair and just advance.
+      if (
+        state.phase === "receive" &&
+        action.nextPhase === "service" &&
+        (state.rotation === 3 || state.rotation === 6)
+      ) {
+        var currentPair = pairForRotation(state.rotation);
+        var targetPair = state.rotation === 3 ? 2 : 1;
+        if (currentPair !== targetPair) {
+          if (pairAvailable(targetPair)) {
+            pendingSixTwo = {
+              targetPair: targetPair,
+              nextRotation: action.nextRotation,
+            };
+            renderStage();
+            animateStage();
+            return;
+          }
+          var hadExplicit = sixTwoPair === 1 || sixTwoPair === 2;
+          var existingInA = sixTwoSetterInA;
+          sixTwoPair = currentPair;
+          sixTwoSetterInA =
+            hadExplicit && typeof existingInA === "boolean"
+              ? existingInA
+              : currentPair === 1;
+          var skippedPair = pairMeta(targetPair);
+          showToast(
+            "Sub 6-2 skipped — " +
+              skippedPair.setter +
+              " and " +
+              skippedPair.opposite +
+              " are not set. Staying in 6-2."
+          );
+        }
+      }
+
+      state.rotation = action.nextRotation;
+      state.phase = action.nextPhase;
+      save();
+      renderStage();
+      animateStage();
+      return;
+    }
+
     state.rotation = action.nextRotation;
     state.phase = action.nextPhase;
     save();
@@ -1975,6 +2588,7 @@
       if (group[i].id === id) {
         state.activeLineupIds[state.offense] = id;
         clearSubstitutions();
+        resetSixTwoFlow();
         save();
         renderAll();
         animateStage();
@@ -1997,6 +2611,7 @@
     lineupGroup().push(lineup);
     state.activeLineupIds[state.offense] = lineup.id;
     clearSubstitutions();
+    resetSixTwoFlow();
     save();
     renderAll();
     animateStage();
@@ -2022,6 +2637,7 @@
     group.splice(index + 1, 0, copy);
     state.activeLineupIds[state.offense] = copy.id;
     clearSubstitutions();
+    resetSixTwoFlow();
     save();
     renderAll();
     animateStage();
@@ -2061,6 +2677,7 @@
     var next = group[Math.min(index, group.length - 1)];
     state.activeLineupIds[state.offense] = next.id;
     clearSubstitutions();
+    resetSixTwoFlow();
     save();
     renderAll();
     animateStage();
@@ -2080,6 +2697,7 @@
     editingPlayerId = null;
     showRosterError("");
     clearSubstitutions();
+    resetSixTwoFlow();
     save();
     renderAll();
     showToast("Example team loaded.");
@@ -2102,6 +2720,7 @@
     editingPlayerId = null;
     showRosterError("");
     clearSubstitutions();
+    resetSixTwoFlow();
     save();
     renderAll();
     showToast("All data reset.");
@@ -2232,6 +2851,7 @@
         editingPlayerId = null;
         showRosterError("");
         clearSubstitutions();
+        resetSixTwoFlow();
         save();
         renderAll();
         showToast("Backup imported.");
@@ -2368,6 +2988,7 @@
         delete substitutions[slot];
       }
     });
+    pendingStillAvailable();
     save();
     renderAll();
     showToast("Player removed.");
@@ -2414,6 +3035,7 @@
         return;
       }
       if (action === "open-rotation") {
+        pendingSixTwo = null;
         state.rotation = Number(trigger.dataset.rotation);
         state.view = "board";
         save();
@@ -2446,6 +3068,7 @@
         state.offense = trigger.dataset.offense === "6-2" ? "6-2" : "5-1";
         showRosterError("");
         clearSubstitutions();
+        resetSixTwoFlow();
         save();
         renderTeam();
         renderLineup();
@@ -2538,6 +3161,22 @@
         saveSubsNew();
         return;
       }
+      if (action === "six-two-sub") {
+        requestSixTwoSub(trigger);
+        return;
+      }
+      if (action === "six-two-skip") {
+        skipSixTwoSub();
+        return;
+      }
+      if (action === "confirm-six-two-sub") {
+        confirmSixTwoSheet();
+        return;
+      }
+      if (action === "close-six-two") {
+        closeSixTwoSheet();
+        return;
+      }
       if (action === "demo") {
         loadDemo();
         return;
@@ -2579,6 +3218,7 @@
           delete lineup[slot];
         }
         save();
+        pendingStillAvailable();
         renderLineup();
         renderRoster();
         renderStage();
@@ -2630,6 +3270,11 @@
 
     document.addEventListener("keydown", function (event) {
       if (event.key === "Escape") {
+        var sixTwoSheet = $("#sixTwoSheet");
+        if (sixTwoSheet && !sixTwoSheet.hidden) {
+          closeSixTwoSheet();
+          return;
+        }
         var saveSheet = $("#subSaveSheet");
         if (saveSheet && !saveSheet.hidden) {
           closeSaveSubs();
@@ -2638,6 +3283,11 @@
         var subSheet = $("#subSheet");
         if (subSheet && !subSheet.hidden) {
           closeSub();
+          return;
+        }
+        if (pendingSixTwo) {
+          pendingSixTwo = null;
+          renderStage();
           return;
         }
         if (navOpen) {
@@ -2673,18 +3323,12 @@
 
       if (event.key === "ArrowRight") {
         event.preventDefault();
-        state.rotation = state.rotation === 6 ? 1 : state.rotation + 1;
-        save();
-        renderStage();
-        animateStage();
+        stepRotation(1);
         return;
       }
       if (event.key === "ArrowLeft") {
         event.preventDefault();
-        state.rotation = state.rotation === 1 ? 6 : state.rotation - 1;
-        save();
-        renderStage();
-        animateStage();
+        stepRotation(-1);
         return;
       }
       if (event.code === "Space") {

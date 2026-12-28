@@ -130,7 +130,7 @@
             <div class="guide-body">
               <p><strong>OH</strong> outside hitter · <strong>MB</strong> middle blocker · <strong>S</strong> setter · <strong>RS</strong> right side / opposite · <strong>L</strong> libero.</p>
               <p>Rotations move clockwise. Rotation 1 has the primary setter in zone 1 (right back).</p>
-              <p>In a 6-2, each setter plays the back row while a paired right side plays the front row. S1 and RS1 run rotations 1–3; S2 and RS2 sub in for rotations 4–6. In a 5-1, one setter plays all six rotations.</p>
+              <p>In a 6-2, seven players are active at a time and each setter plays the back row while a paired right side plays the front row. The other setter/right-side pair waits for <strong>Sub 6-2</strong>. Next follows Service → Serve receive → next Service; at the rotation 3 serve-receive step it offers Sub 6-2 before rotation 4, and Sub 6-2 can also be used at any time. In a 5-1, one setter plays all six rotations.</p>
               <p><strong>Home</strong> shows the logical rotation positions. <strong>Service</strong> shows the serving formation: the middle blocker holds the center of the net, the pins stagger around her, and the zone-1 player serves from behind the baseline. The middle blocker serves when she is in zone 1; otherwise the libero replaces her in the back row.</p>
               <p>Each serve-receive rotation has two formations. Use the Option 1 / Option 2 toggle to switch between the two layouts from the reference diagrams.</p>
               <p>Dotted lines mark side-to-side overlap rules; solid lines mark front-to-back overlap rules. Overlap lines appear on Home and Serve receive.</p>
@@ -324,9 +324,11 @@
               role="group"
               aria-label="Serve receive formation"
             ></div>
+            <div class="six-two-control" id="sixTwoControl" hidden></div>
           </div>
         </div>
 
+        <div class="sub-banner six-two-banner" id="sixTwoBanner" hidden></div>
         <div class="sub-banner" id="subBanner" hidden></div>
 
         <div id="stageBody"></div>
@@ -397,6 +399,35 @@
           </button>
         </div>
         <div class="sheet-body" id="subSaveBody"></div>
+      </div>
+    </div>
+
+    <div class="sheet" id="sixTwoSheet" hidden>
+      <div class="sheet-backdrop" data-action="close-six-two"></div>
+      <div
+        class="sheet-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sixTwoSheetTitle"
+        tabindex="-1"
+      >
+        <div class="sheet-head">
+          <div>
+            <p class="eyebrow">6-2 substitution</p>
+            <h2 id="sixTwoSheetTitle">Sub 6-2</h2>
+          </div>
+          <button
+            class="icon-btn"
+            type="button"
+            data-action="close-six-two"
+            aria-label="Close Sub 6-2 panel"
+          >
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+        <div class="sheet-body" id="sixTwoSheetBody"></div>
       </div>
     </div>
 
