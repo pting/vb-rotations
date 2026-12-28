@@ -1000,9 +1000,11 @@ var VB = (function () {
     };
   }
 
-  function getPrimaryAction(rotation, phase) {
-    // Main game flow: Service -> Serve receive -> next rotation Service.
-    // Home stays available as a reference tab; from Home next shows Service.
+  function getPrimaryAction(rotation, phase, showHomeInNext) {
+    // Two Next flows:
+    // - Service -> Serve receive -> next rotation Service (default)
+    // - Home -> Service -> Serve receive -> next rotation Home
+    // From Home, Next always continues to that rotation's Service.
     if (phase === "home") {
       return {
         label: "Show service",
@@ -1022,10 +1024,11 @@ var VB = (function () {
     }
 
     var next = rotation === 6 ? 1 : rotation + 1;
+    var nextPhase = showHomeInNext === true ? "home" : "service";
     return {
       label: next === 1 ? "Back to rotation 1" : "Next rotation · " + next,
-      sub: "Rotation " + next + " service",
-      nextPhase: "service",
+      sub: "Rotation " + next + (nextPhase === "home" ? " home" : " service"),
+      nextPhase: nextPhase,
       nextRotation: next,
     };
   }
@@ -1061,6 +1064,7 @@ var VB = (function () {
       receiveOption: 1,
       view: "board",
       showOverlap: true,
+      showHomeInNext: false,
     };
   }
 
@@ -1141,6 +1145,7 @@ var VB = (function () {
       receiveOption: 1,
       view: "board",
       showOverlap: true,
+      showHomeInNext: false,
     };
   }
 
@@ -1167,6 +1172,7 @@ var VB = (function () {
     state.receiveOption = Number(raw.receiveOption) === 2 ? 2 : 1;
     state.view = raw.view === "grid" ? "grid" : "board";
     state.showOverlap = raw.showOverlap !== false;
+    state.showHomeInNext = raw.showHomeInNext === true;
 
     var players = [];
     var validPlayerIds = {};

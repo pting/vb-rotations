@@ -1,6 +1,6 @@
 /* Rotation Board service worker — offline shell for the static app.
  * Bump CACHE_NAME whenever any of the cached files change. */
-var CACHE_NAME = "vball-rotation-board-v5";
+var CACHE_NAME = "vball-rotation-board-v6";
 var APP_SHELL = [
   "./",
   "./index.html",

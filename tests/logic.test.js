@@ -667,8 +667,8 @@ assert(s62r4.indexOf("RS1") === -1, "6-2 R4 service has no RS1");
   );
 });
 
-// Primary action sequence: Service -> same-rotation Receive -> next Service.
-// Home stays available and advances to Service in the same rotation.
+// Primary action sequence without Home:
+// Service -> same-rotation Receive -> next rotation Service.
 var a1 = VB.getPrimaryAction(1, "home");
 assert(
   a1.nextPhase === "service" && a1.nextRotation === 1,
@@ -695,6 +695,67 @@ var a4 = VB.getPrimaryAction(6, "service");
 assert(
   a4.nextPhase === "receive" && a4.nextRotation === 6,
   "service r6 -> receive r6"
+);
+
+// Primary action sequence with Home:
+// Home -> Service -> Receive -> next rotation Home -> Service -> Receive.
+var h1 = VB.getPrimaryAction(1, "home", true);
+assert(
+  h1.nextPhase === "service" && h1.nextRotation === 1,
+  "home -> service same rotation when Home is included"
+);
+var h1s = VB.getPrimaryAction(1, "service", true);
+assert(
+  h1s.nextPhase === "receive" && h1s.nextRotation === 1,
+  "service r1 -> receive r1 when Home is included"
+);
+var h2 = VB.getPrimaryAction(1, "receive", true);
+assert(
+  h2.nextPhase === "home" && h2.nextRotation === 2 &&
+    h2.sub === "Rotation 2 home",
+  "receive r1 -> home r2 when Home is included"
+);
+var h3 = VB.getPrimaryAction(6, "receive", true);
+assert(
+  h3.nextPhase === "home" && h3.nextRotation === 1 &&
+    h3.label === "Back to rotation 1" &&
+    h3.sub === "Rotation 1 home",
+  "receive r6 -> home r1 when Home is included"
+);
+var h4 = VB.getPrimaryAction(2, "home", true);
+assert(
+  h4.nextPhase === "service" && h4.nextRotation === 2,
+  "home r2 -> service r2 when Home is included"
+);
+assert(
+  VB.getPrimaryAction(2, "receive").nextPhase === "service",
+  "Home is skipped by default"
+);
+
+// Home-in-Next preference defaults off and survives validation.
+assert(
+  VB.createDefaultState().showHomeInNext === false,
+  "default Next flow skips Home"
+);
+assert(
+  VB.createDemoState().showHomeInNext === false,
+  "demo Next flow skips Home"
+);
+assert(
+  VB.validateState({ showHomeInNext: true }).showHomeInNext === true,
+  "showHomeInNext true survives validation"
+);
+assert(
+  VB.validateState({ showHomeInNext: false }).showHomeInNext === false,
+  "showHomeInNext false survives validation"
+);
+assert(
+  VB.validateState({}).showHomeInNext === false,
+  "missing showHomeInNext defaults to false"
+);
+assert(
+  VB.validateState({ showHomeInNext: "yes" }).showHomeInNext === false,
+  "non-boolean showHomeInNext defaults to false"
 );
 
 // Validation drops unknown players and invalid slots.

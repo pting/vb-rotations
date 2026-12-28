@@ -123,6 +123,11 @@
     };
   }
 
+  function targetNextText(target) {
+    var phase = target && target.nextPhase === "home" ? "home" : "service";
+    return "Rotation " + target.nextRotation + " " + phase;
+  }
+
   function pairForRotation(rotation) {
     if (state.offense !== "6-2") {
       return 1;
@@ -329,9 +334,9 @@
       '<div class="sub-banner-main">' +
       '<div class="sub-banner-copy">' +
       "<strong>6-2 substitution ready</strong>" +
-      "<span>Rotation " +
-      pendingSixTwo.nextRotation +
-      " service is next · " +
+      "<span>" +
+      esc(targetNextText(pendingSixTwo)) +
+      " is next · " +
       esc(detail) +
       "</span>" +
       "</div>" +
@@ -361,7 +366,7 @@
       " and " +
       incoming.opposite +
       " in" +
-      (pending ? " and continue to rotation " + pendingSixTwo.nextRotation : "");
+      (pending ? " and continue to " + targetNextText(pendingSixTwo) : "");
     container.hidden = false;
     container.innerHTML =
       '<button class="six-two-sub-btn' +
@@ -709,7 +714,7 @@
     pendingSixTwo = null;
     if (moveNext && wasPending) {
       state.rotation = wasPending.nextRotation;
-      state.phase = "service";
+      state.phase = wasPending.nextPhase === "home" ? "home" : "service";
       save();
     }
     closeSixTwoSheet(true);
@@ -753,9 +758,10 @@
       sixTwoSetterInA = sixTwoPair === 1;
     }
     var nextRotation = pendingSixTwo.nextRotation;
+    var nextPhase = pendingSixTwo.nextPhase === "home" ? "home" : "service";
     pendingSixTwo = null;
     state.rotation = nextRotation;
-    state.phase = "service";
+    state.phase = nextPhase;
     save();
     closeSixTwoSheet(true);
     renderAll();
@@ -1517,19 +1523,23 @@
         label: "Sub 6-2",
         kicker: "6-2 substitution",
         sub:
-          "Rotation " +
-          pendingSixTwo.nextRotation +
-          " service · " +
+          targetNextText(pendingSixTwo) +
+          " · " +
           incoming.setter +
           " & " +
           incoming.opposite +
           " in",
-        nextPhase: "service",
+        nextPhase:
+          pendingSixTwo.nextPhase === "home" ? "home" : "service",
         nextRotation: pendingSixTwo.nextRotation,
         isSixTwoSub: true,
       };
     }
-    return VB.getPrimaryAction(state.rotation, state.phase);
+    return VB.getPrimaryAction(
+      state.rotation,
+      state.phase,
+      state.showHomeInNext
+    );
   }
 
   function renderStage() {
@@ -1559,6 +1569,15 @@
 
     document.body.dataset.view = state.view;
     document.body.dataset.phase = state.phase;
+
+    var homeToggle = $("#nextHomeToggle");
+    if (homeToggle) {
+      homeToggle.checked = Boolean(state.showHomeInNext);
+      var homeToggleWrap = homeToggle.closest(".flow-option");
+      if (homeToggleWrap) {
+        homeToggleWrap.classList.toggle("is-active", homeToggle.checked);
+      }
+    }
 
     $$("[data-action='set-view']").forEach(function (button) {
       var active = button.dataset.view === state.view;
@@ -2420,7 +2439,11 @@
   }
 
   function advance() {
-    var action = VB.getPrimaryAction(state.rotation, state.phase);
+    var action = VB.getPrimaryAction(
+      state.rotation,
+      state.phase,
+      state.showHomeInNext
+    );
 
     if (state.offense === "6-2") {
       if (pendingSixTwo) {
@@ -2437,7 +2460,6 @@
       // with the current pair and just advance.
       if (
         state.phase === "receive" &&
-        action.nextPhase === "service" &&
         (state.rotation === 3 || state.rotation === 6)
       ) {
         var currentPair = pairForRotation(state.rotation);
@@ -2447,6 +2469,7 @@
             pendingSixTwo = {
               targetPair: targetPair,
               nextRotation: action.nextRotation,
+              nextPhase: action.nextPhase,
             };
             renderStage();
             animateStage();
@@ -3232,6 +3255,14 @@
 
       if (target.matches("[data-action='toggle-overlap']")) {
         state.showOverlap = target.checked;
+        save();
+        renderStage();
+        return;
+      }
+
+      if (target.matches("[data-action='toggle-next-home']")) {
+        state.showHomeInNext = target.checked;
+        pendingSixTwo = null;
         save();
         renderStage();
         return;

@@ -130,7 +130,7 @@
             <div class="guide-body">
               <p><strong>OH</strong> outside hitter · <strong>MB</strong> middle blocker · <strong>S</strong> setter · <strong>RS</strong> right side / opposite · <strong>L</strong> libero.</p>
               <p>Rotations move clockwise. Rotation 1 has the primary setter in zone 1 (right back).</p>
-              <p>In a 6-2, seven players are active at a time and each setter plays the back row while a paired right side plays the front row. The other setter/right-side pair waits for <strong>Sub 6-2</strong>. Next follows Service → Serve receive → next Service; at the rotation 3 serve-receive step it offers Sub 6-2 before rotation 4, and Sub 6-2 can also be used at any time. In a 5-1, one setter plays all six rotations.</p>
+              <p>In a 6-2, seven players are active at a time and each setter plays the back row while a paired right side plays the front row. The other setter/right-side pair waits for <strong>Sub 6-2</strong>. Next follows Service → Serve receive → next Service; check <strong>Show Home in Next</strong> to insert Home between rotations (Home → Service → Serve receive → next Home). At the rotation 3 serve-receive step Next offers Sub 6-2 before rotation 4, and Sub 6-2 can also be used at any time. In a 5-1, one setter plays all six rotations.</p>
               <p><strong>Home</strong> shows the logical rotation positions. <strong>Service</strong> shows the serving formation: the middle blocker holds the center of the net, the pins stagger around her, and the zone-1 player serves from behind the baseline. The middle blocker serves when she is in zone 1; otherwise the libero replaces her in the back row.</p>
               <p>Each serve-receive rotation has two formations. Use the Option 1 / Option 2 toggle to switch between the two layouts from the reference diagrams.</p>
               <p>Dotted lines mark side-to-side overlap rules; solid lines mark front-to-back overlap rules. Overlap lines appear on Home and Serve receive.</p>
@@ -324,7 +324,20 @@
               role="group"
               aria-label="Serve receive formation"
             ></div>
-            <div class="six-two-control" id="sixTwoControl" hidden></div>
+            <div class="stage-flow-controls">
+              <label
+                class="flow-option"
+                title="Check to show rotation Home after Serve receive in the Next flow. Uncheck to go straight to the next rotation's Service."
+              >
+                <input
+                  type="checkbox"
+                  id="nextHomeToggle"
+                  data-action="toggle-next-home"
+                />
+                <span>Show Home in Next</span>
+              </label>
+              <div class="six-two-control" id="sixTwoControl" hidden></div>
+            </div>
           </div>
         </div>
 

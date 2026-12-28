@@ -142,20 +142,24 @@ used in each group. Rosters are shared across all lineups.
 
 ## Stepping through rotations
 
-The large Next button follows the game sequence: **Service → Serve receive →
-next rotation Service**, ending with rotation 6 serve receive back to rotation
-1 service. **Home** stays available as a reference tab; starting from Home,
-Next goes to that rotation's Service view.
+The large Next button follows the game sequence. By default it skips Home:
+**Service → Serve receive → next rotation Service**, ending with rotation 6
+serve receive back to rotation 1 service.
+
+Check **Show Home in Next** in the rotation controls to include Home between
+rotations: **Home → Service → Serve receive → next rotation Home**. The Home
+tab stays available as a reference either way; starting from Home, Next goes
+to that rotation's Service view. The checkbox setting is saved with your data.
 
 In a 6-2, seven players are on court at a time. The lineup card shows the
 active seven and the waiting pair. When Next reaches rotation 3 serve receive,
-it offers **Sub 6-2** before rotation 4 service: click Next (or the Sub 6-2
-banner button) again to bring in the waiting setter and right side and advance,
-or choose **Not yet** to keep the current pair and continue. The same offer
-appears at rotation 6 serve receive before rotation 1 service when the other
-pair is ready. If the incoming pair is not fully assigned, Next keeps the
-current pair and moves on; use **Sub 6-2** to pick the incoming players when
-needed.
+it offers **Sub 6-2** before rotation 4: click Next (or the Sub 6-2 banner
+button) again to bring in the waiting setter and right side and advance to
+rotation 4 (Home or Service according to the checkbox), or choose **Not yet**
+to keep the current pair and continue. The same offer appears at rotation 6
+serve receive before rotation 1 when the other pair is ready. If the incoming
+pair is not fully assigned, Next keeps the current pair and moves on; use
+**Sub 6-2** to pick the incoming players when needed.
 
 **Sub 6-2** is also always available in the rotation controls. Click it at any
 time to swap to the other setter/right-side pair, or to choose the incoming
